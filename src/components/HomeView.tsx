@@ -1,11 +1,13 @@
 import {
   CloudSun,
+  Download,
   Lock,
   Moon,
   Sun,
   Sunrise,
   Sunset,
   TimerOff,
+  X,
 } from 'lucide-react';
 import type {
   LocationConfig,
@@ -22,6 +24,7 @@ import {
   resolveLocationTimeZone,
   type NextPrayerInfo,
 } from '../utils/prayerEngine';
+import type { UpdateInfo } from '../utils/updater';
 import { ToggleSwitch } from './ToggleSwitch';
 
 interface HomeViewProps {
@@ -30,6 +33,8 @@ interface HomeViewProps {
   schedule: ScheduledPrayer[];
   nextPrayer: NextPrayerInfo;
   cooldownRemainingMs: number;
+  availableUpdate: UpdateInfo | null;
+  onDismissUpdate: () => void;
   onTogglePrayer: (key: PrayerKey, enabled: boolean) => void;
   onTestLockScreen: () => void;
   onClearCooldown: () => void;
@@ -49,6 +54,8 @@ export function HomeView({
   schedule,
   nextPrayer,
   cooldownRemainingMs,
+  availableUpdate,
+  onDismissUpdate,
   onTogglePrayer,
   onTestLockScreen,
   onClearCooldown,
@@ -84,6 +91,55 @@ export function HomeView({
           <span>Tes Layar Blokir</span>
         </button>
       </header>
+
+      {/* Update available notification banner */}
+      {availableUpdate && (
+        <section
+          aria-label="Pembaruan aplikasi tersedia"
+          data-testid="update-banner"
+          className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#D8BFA3] bg-[#F5ECE0] px-5 py-4 dark:border-[#55422D] dark:bg-[#272018]"
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            <Download
+              aria-hidden="true"
+              className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#8C5A32] dark:text-[#C8935B]"
+            />
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <p className="text-sm font-semibold text-[#241E18] dark:text-[#F2ECE2]">
+                  Pembaruan tersedia: v{availableUpdate.latestVersion}
+                </p>
+                <span className="font-mono text-xs tabular-nums text-[#7C6E5F] dark:text-[#A89B8B]">
+                  Versi saat ini v{availableUpdate.currentVersion}
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-[#5F5347] dark:text-[#B5A898]">
+                {availableUpdate.releaseNotes}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 self-start sm:self-center">
+            <a
+              href={availableUpdate.downloadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#8C5A32] px-3.5 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors duration-150 hover:bg-[#764B28] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
+            >
+              <Download aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>Unduh Update</span>
+            </a>
+            <button
+              type="button"
+              onClick={onDismissUpdate}
+              aria-label="Tutup notifikasi pembaruan"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-[#6B5E50] transition-colors hover:border-[#D8C5AE] hover:bg-[#EDE2D3] hover:text-[#241E18] dark:text-[#A89B8B] dark:hover:border-[#4A3B2A] dark:hover:bg-[#31281F] dark:hover:text-[#F2ECE2]"
+            >
+              <X aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Active 5-minute emergency cooldown notice */}
       {cooldownRemainingMs > 0 && (

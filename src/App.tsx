@@ -25,6 +25,12 @@ import {
   saveSettings,
 } from './utils/storage';
 import { invokeLockScreen, invokeUnlockScreen } from './utils/tauriBridge';
+import {
+  FALLBACK_APP_VERSION,
+  fetchLatestReleaseUpdate,
+  resolveCurrentAppVersion,
+  type UpdateCheckState,
+} from './utils/updater';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
@@ -34,8 +40,37 @@ export default function App() {
   const [cooldownUntilMs, setCooldownUntilMs] = useState<number | null>(() =>
     loadCooldownUntilMs()
   );
+  const [appVersion, setAppVersion] = useState<string>(FALLBACK_APP_VERSION);
+  const [updateState, setUpdateState] = useState<UpdateCheckState>({
+    status: 'idle',
+  });
+  const [dismissedUpdateTag, setDismissedUpdateTag] = useState<string | null>(
+    null
+  );
 
   const completedWindowsRef = useRef<Set<string>>(new Set());
+
+  // Resolve installed app version and silently check GitHub Releases on launch
+  useEffect(() => {
+    let cancelled = false;
+
+    async function runSilentUpdateCheck() {
+      const version = await resolveCurrentAppVersion();
+      if (cancelled) return;
+      setAppVersion(version);
+
+      const result = await fetchLatestReleaseUpdate(version);
+      if (cancelled) return;
+      if (result.status === 'available' || result.status === 'up-to-date') {
+        setUpdateState(result);
+      }
+    }
+
+    void runSilentUpdateCheck();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Sync Auto Dark / Light Mode with Windows/OS prefers-color-scheme
   useEffect(() => {
@@ -234,6 +269,29 @@ export default function App() {
     setCooldownUntilMs(null);
   }, []);
 
+  const handleManualUpdateCheck = useCallback(async () => {
+    setUpdateState({ status: 'checking' });
+    const version = await resolveCurrentAppVersion();
+    setAppVersion(version);
+    const result = await fetchLatestReleaseUpdate(version);
+    setUpdateState(result);
+    if (result.status === 'available') {
+      setDismissedUpdateTag(null);
+    }
+  }, []);
+
+  const availableUpdate =
+    updateState.status === 'available' &&
+    updateState.update.tagName !== dismissedUpdateTag
+      ? updateState.update
+      : null;
+
+  const handleDismissUpdate = useCallback(() => {
+    if (updateState.status === 'available') {
+      setDismissedUpdateTag(updateState.update.tagName);
+    }
+  }, [updateState]);
+
   return (
     <div className="flex min-h-screen flex-col md:flex-row bg-[#F6F2EB] text-[#241E18] dark:bg-[#171411] dark:text-[#F2ECE2]">
       <Sidebar
@@ -250,6 +308,8 @@ export default function App() {
             schedule={schedule}
             nextPrayer={nextPrayer}
             cooldownRemainingMs={cooldownRemainingMs}
+            availableUpdate={availableUpdate}
+            onDismissUpdate={handleDismissUpdate}
             onTogglePrayer={handleTogglePrayer}
             onTestLockScreen={handleTestLockScreen}
             onClearCooldown={handleClearCooldown}
@@ -258,6 +318,9 @@ export default function App() {
           <SettingsView
             settings={settings}
             schedule={schedule}
+            appVersion={appVersion}
+            updateState={updateState}
+            onCheckUpdates={() => void handleManualUpdateCheck()}
             onSelectCity={handleSelectCity}
             onSaveManualLocation={handleSaveManualLocation}
             onUpdatePrayer={handleUpdatePrayer}

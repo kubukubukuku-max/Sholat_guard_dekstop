@@ -1,11 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   Check,
+  Download,
+  ExternalLink,
   MapPin,
   Minus,
   Monitor,
   Moon,
   Plus,
+  RefreshCw,
   RotateCcw,
   Sun,
 } from 'lucide-react';
@@ -27,11 +30,19 @@ import {
   resolveLocationTimeZone,
   validateCoordinates,
 } from '../utils/prayerEngine';
+import {
+  GITHUB_RELEASES_PAGE_URL,
+  GITHUB_REPO,
+  type UpdateCheckState,
+} from '../utils/updater';
 import { ToggleSwitch } from './ToggleSwitch';
 
 interface SettingsViewProps {
   settings: AppSettings;
   schedule: ScheduledPrayer[];
+  appVersion: string;
+  updateState: UpdateCheckState;
+  onCheckUpdates: () => void;
   onSelectCity: (city: CityPreset) => void;
   onSaveManualLocation: (
     cityName: string,
@@ -53,6 +64,9 @@ interface SettingsViewProps {
 export function SettingsView({
   settings,
   schedule,
+  appVersion,
+  updateState,
+  onCheckUpdates,
   onSelectCity,
   onSaveManualLocation,
   onUpdatePrayer,
@@ -503,6 +517,124 @@ export function SettingsView({
               </p>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Section 4: About & Automatic Updates */}
+      <section aria-labelledby="about-updates-heading" className="space-y-4">
+        <div className="space-y-0.5">
+          <h2
+            id="about-updates-heading"
+            className="text-base font-semibold text-[#241E18] dark:text-[#F2ECE2]"
+          >
+            Tentang & Pembaruan
+          </h2>
+          <p className="text-xs text-[#6B5E50] dark:text-[#A89B8B]">
+            Periksa rilis terbaru ShalatGuard Desktop melalui GitHub Releases.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#E5DDD0] bg-[#FDFBF7] p-5 sm:p-6 space-y-4 dark:border-[#332C24] dark:bg-[#211D18]">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <p className="text-sm font-semibold text-[#241E18] dark:text-[#F2ECE2]">
+                  ShalatGuard Desktop
+                </p>
+                <span
+                  data-testid="app-version-label"
+                  className="font-mono text-xs font-medium tabular-nums text-[#8C5A32] dark:text-[#C8935B]"
+                >
+                  v{appVersion}
+                </span>
+              </div>
+              <p className="text-xs text-[#6B5E50] dark:text-[#A89B8B]">
+                Sumber rilis: {GITHUB_REPO}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={updateState.status === 'checking'}
+                onClick={onCheckUpdates}
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#241E18] px-4 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors duration-150 hover:bg-[#3A3128] disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={`h-3.5 w-3.5 ${
+                    updateState.status === 'checking' ? 'animate-spin' : ''
+                  }`}
+                />
+                <span>
+                  {updateState.status === 'checking'
+                    ? 'Memeriksa...'
+                    : 'Cek Pembaruan'}
+                </span>
+              </button>
+
+              <a
+                href={GITHUB_RELEASES_PAGE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#DCD2C3] bg-[#F8F5EE] px-3 text-xs font-medium text-[#4C4136] whitespace-nowrap transition-colors hover:bg-[#EFE8DC] dark:border-[#3A3229] dark:bg-[#191613] dark:text-[#C5B9AA] dark:hover:bg-[#2A241E]"
+              >
+                <span>Halaman Rilis</span>
+                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          </div>
+
+          {updateState.status !== 'idle' && (
+            <div
+              aria-live="polite"
+              data-testid="update-status-panel"
+              className="border-t border-[#ECE4D8] pt-4 dark:border-[#2E2720]"
+            >
+              {updateState.status === 'checking' && (
+                <p className="text-xs text-[#6B5E50] dark:text-[#A89B8B]">
+                  Menghubungi GitHub Releases untuk memeriksa versi terbaru...
+                </p>
+              )}
+
+              {updateState.status === 'up-to-date' && (
+                <p className="text-xs font-medium text-[#3A6B44] dark:text-[#7BBF88]">
+                  Aplikasi sudah menggunakan versi terbaru (v{appVersion}).
+                </p>
+              )}
+
+              {updateState.status === 'error' && (
+                <p
+                  role="alert"
+                  className="text-xs font-medium text-[#B9382C] dark:text-[#E57368]"
+                >
+                  {updateState.message}
+                </p>
+              )}
+
+              {updateState.status === 'available' && (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-[#241E18] dark:text-[#F2ECE2]">
+                      Versi baru tersedia: v{updateState.update.latestVersion}
+                    </p>
+                    <p className="text-xs leading-relaxed text-[#6B5E50] dark:text-[#A89B8B]">
+                      {updateState.update.releaseNotes}
+                    </p>
+                  </div>
+                  <a
+                    href={updateState.update.downloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 self-start sm:self-center rounded-lg bg-[#8C5A32] px-3.5 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors hover:bg-[#764B28] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
+                  >
+                    <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>Unduh Update</span>
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </section>
     </div>
