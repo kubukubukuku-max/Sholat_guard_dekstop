@@ -1,0 +1,279 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { HomeView } from './components/HomeView';
+import { LockScreen } from './components/LockScreen';
+import { SettingsView } from './components/SettingsView';
+import { Sidebar, type MainTab } from './components/Sidebar';
+import type {
+  AppSettings,
+  CityPreset,
+  LockSession,
+  PrayerKey,
+  ThemeMode,
+} from './types/prayer';
+import {
+  calculateDailySchedule,
+  createDefaultSettings,
+  EMERGENCY_COOLDOWN_MS,
+  findActiveLockWindow,
+  findNextPrayer,
+  PRAYER_REMINDERS,
+} from './utils/prayerEngine';
+import {
+  loadCooldownUntilMs,
+  loadSettings,
+  saveCooldownUntilMs,
+  saveSettings,
+} from './utils/storage';
+import { invokeLockScreen, invokeUnlockScreen } from './utils/tauriBridge';
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<MainTab>('home');
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [now, setNow] = useState<Date>(() => new Date());
+  const [activeLock, setActiveLock] = useState<LockSession | null>(null);
+  const [cooldownUntilMs, setCooldownUntilMs] = useState<number | null>(() =>
+    loadCooldownUntilMs()
+  );
+
+  const completedWindowsRef = useRef<Set<string>>(new Set());
+
+  // Sync Auto Dark / Light Mode with Windows/OS prefers-color-scheme
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+    const applyTheme = () => {
+      const shouldUseDark =
+        settings.theme === 'dark' ||
+        (settings.theme === 'system' && mediaQuery.matches);
+      document.documentElement.classList.toggle('dark', shouldUseDark);
+    };
+
+    applyTheme();
+    mediaQuery.addEventListener('change', applyTheme);
+    return () => mediaQuery.removeEventListener('change', applyTheme);
+  }, [settings.theme]);
+
+  // Persist settings to localStorage
+  useEffect(() => {
+    saveSettings(settings);
+  }, [settings]);
+
+  // Persist emergency cooldown timestamp
+  useEffect(() => {
+    saveCooldownUntilMs(cooldownUntilMs);
+  }, [cooldownUntilMs]);
+
+  // 1-second master clock tick
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNow(new Date());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Recompute daily prayer schedule and next prayer
+  const minuteBucket = Math.floor(now.getTime() / 60_000);
+  const schedule = useMemo(() => {
+    return calculateDailySchedule(now, settings);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [minuteBucket, settings]);
+
+  const nextPrayer = useMemo(
+    () => findNextPrayer(now, settings),
+    [now, settings]
+  );
+
+  // Clear expired emergency cooldown
+  const nowMs = now.getTime();
+  const cooldownRemainingMs =
+    cooldownUntilMs !== null ? Math.max(0, cooldownUntilMs - nowMs) : 0;
+
+  useEffect(() => {
+    if (cooldownUntilMs !== null && nowMs >= cooldownUntilMs) {
+      setCooldownUntilMs(null);
+    }
+  }, [cooldownUntilMs, nowMs]);
+
+  // Monitor automatic pre-prayer lock trigger (1 minute before enabled prayer)
+  // and automatic unlock when duration finishes.
+  useEffect(() => {
+    if (activeLock) {
+      if (nowMs >= activeLock.endsAtMs) {
+        if (!activeLock.isTest) {
+          completedWindowsRef.current.add(activeLock.windowId);
+        }
+        setActiveLock(null);
+        void invokeUnlockScreen();
+      }
+      return;
+    }
+
+    const match = findActiveLockWindow(
+      now,
+      settings,
+      cooldownUntilMs,
+      completedWindowsRef.current
+    );
+
+    if (match) {
+      const { prayer, windowId } = match;
+      const startedAtMs = prayer.lockTriggerTime.getTime();
+      const endsAtMs = prayer.lockEndTime.getTime();
+      setActiveLock({
+        windowId,
+        prayerKey: prayer.key,
+        prayerLabel: prayer.label,
+        isTest: false,
+        startedAtMs,
+        endsAtMs,
+        totalDurationMs: Math.max(1_000, endsAtMs - startedAtMs),
+        reminderText: PRAYER_REMINDERS[prayer.key],
+      });
+      void invokeLockScreen();
+    }
+  }, [activeLock, cooldownUntilMs, now, nowMs, settings]);
+
+  const handleTogglePrayer = useCallback((key: PrayerKey, enabled: boolean) => {
+    setSettings((prev) => ({
+      ...prev,
+      prayers: {
+        ...prev.prayers,
+        [key]: {
+          ...prev.prayers[key],
+          enabled,
+        },
+      },
+    }));
+  }, []);
+
+  const handleUpdatePrayer = useCallback(
+    (
+      key: PrayerKey,
+      patch: Partial<{
+        enabled: boolean;
+        durationMinutes: number;
+        ihtiyatMinutes: number;
+      }>
+    ) => {
+      setSettings((prev) => ({
+        ...prev,
+        prayers: {
+          ...prev.prayers,
+          [key]: {
+            ...prev.prayers[key],
+            ...patch,
+          },
+        },
+      }));
+    },
+    []
+  );
+
+  const handleSelectCity = useCallback((city: CityPreset) => {
+    setSettings((prev) => ({
+      ...prev,
+      location: {
+        cityId: city.id,
+        cityName: city.name,
+        latitude: city.latitude,
+        longitude: city.longitude,
+      },
+    }));
+  }, []);
+
+  const handleSaveManualLocation = useCallback(
+    (cityName: string, latitude: number, longitude: number) => {
+      setSettings((prev) => ({
+        ...prev,
+        location: {
+          cityId: 'custom',
+          cityName,
+          latitude,
+          longitude,
+        },
+      }));
+    },
+    []
+  );
+
+  const handleChangeTheme = useCallback((theme: ThemeMode) => {
+    setSettings((prev) => ({ ...prev, theme }));
+  }, []);
+
+  const handleResetDefaults = useCallback(() => {
+    setSettings(createDefaultSettings());
+  }, []);
+
+  const handleTestLockScreen = useCallback(() => {
+    const targetPrayer = nextPrayer.prayer;
+    const durationMs = targetPrayer.durationMinutes * 60_000;
+    const startDate = new Date();
+    const startMs = startDate.getTime();
+
+    setNow(startDate);
+    setActiveLock({
+      windowId: `test:${startMs}`,
+      prayerKey: targetPrayer.key,
+      prayerLabel: targetPrayer.label,
+      isTest: true,
+      startedAtMs: startMs,
+      endsAtMs: startMs + durationMs,
+      totalDurationMs: durationMs,
+      reminderText: PRAYER_REMINDERS[targetPrayer.key],
+    });
+    void invokeLockScreen();
+  }, [nextPrayer.prayer]);
+
+  const handleEmergencyUnlock = useCallback(() => {
+    setActiveLock(null);
+    setCooldownUntilMs(Date.now() + EMERGENCY_COOLDOWN_MS);
+    void invokeUnlockScreen();
+  }, []);
+
+  const handleClearCooldown = useCallback(() => {
+    setCooldownUntilMs(null);
+  }, []);
+
+  return (
+    <div className="flex min-h-screen flex-col md:flex-row bg-[#F6F2EB] text-[#241E18] dark:bg-[#171411] dark:text-[#F2ECE2]">
+      <Sidebar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        location={settings.location}
+      />
+
+      <main className="flex-1 overflow-y-auto px-5 py-7 sm:px-8 sm:py-9 lg:px-12">
+        {activeTab === 'home' ? (
+          <HomeView
+            now={now}
+            location={settings.location}
+            schedule={schedule}
+            nextPrayer={nextPrayer}
+            cooldownRemainingMs={cooldownRemainingMs}
+            onTogglePrayer={handleTogglePrayer}
+            onTestLockScreen={handleTestLockScreen}
+            onClearCooldown={handleClearCooldown}
+          />
+        ) : (
+          <SettingsView
+            settings={settings}
+            schedule={schedule}
+            onSelectCity={handleSelectCity}
+            onSaveManualLocation={handleSaveManualLocation}
+            onUpdatePrayer={handleUpdatePrayer}
+            onChangeTheme={handleChangeTheme}
+            onResetDefaults={handleResetDefaults}
+          />
+        )}
+      </main>
+
+      {activeLock && (
+        <LockScreen
+          session={activeLock}
+          nowMs={nowMs}
+          onEmergencyUnlock={handleEmergencyUnlock}
+        />
+      )}
+    </div>
+  );
+}

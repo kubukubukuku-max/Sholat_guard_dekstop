@@ -1,0 +1,88 @@
+import type { CityPreset } from '../types/prayer';
+
+export const INDONESIA_CITIES: CityPreset[] = [
+  {
+    id: 'jakarta',
+    name: 'Jakarta',
+    province: 'DKI Jakarta',
+    latitude: -6.2088,
+    longitude: 106.8456,
+  },
+  {
+    id: 'bandung',
+    name: 'Bandung',
+    province: 'Jawa Barat',
+    latitude: -6.9175,
+    longitude: 107.6191,
+  },
+  {
+    id: 'surabaya',
+    name: 'Surabaya',
+    province: 'Jawa Timur',
+    latitude: -7.2575,
+    longitude: 112.7521,
+  },
+  {
+    id: 'yogyakarta',
+    name: 'Yogyakarta',
+    province: 'DI Yogyakarta',
+    latitude: -7.7956,
+    longitude: 110.3695,
+  },
+  {
+    id: 'semarang',
+    name: 'Semarang',
+    province: 'Jawa Tengah',
+    latitude: -6.9667,
+    longitude: 110.4167,
+  },
+  {
+    id: 'medan',
+    name: 'Medan',
+    province: 'Sumatera Utara',
+    latitude: 3.5952,
+    longitude: 98.6722,
+  },
+  {
+    id: 'makassar',
+    name: 'Makassar',
+    province: 'Sulawesi Selatan',
+    latitude: -5.1477,
+    longitude: 119.4327,
+  },
+  {
+    id: 'palembang',
+    name: 'Palembang',
+    province: 'Sumatera Selatan',
+    latitude: -2.9761,
+    longitude: 104.7754,
+  },
+  {
+    id: 'denpasar',
+    name: 'Denpasar',
+    province: 'Bali',
+    latitude: -8.6705,
+    longitude: 115.2126,
+  },
+  {
+    id: 'balikpapan',
+    name: 'Balikpapan',
+    province: 'Kalimantan Timur',
+    latitude: -1.2379,
+    longitude: 116.8529,
+  },
+  {
+    id: 'malang',
+    name: 'Malang',
+    province: 'Jawa Timur',
+    latitude: -7.9666,
+    longitude: 112.6326,
+  },
+  {
+    id: 'banda-aceh',
+    name: 'Banda Aceh',
+    province: 'Aceh',
+    latitude: 5.5483,
+    longitude: 95.3238,
+  },
+];
