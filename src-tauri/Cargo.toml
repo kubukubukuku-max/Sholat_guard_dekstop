@@ -1,6 +1,6 @@
 [package]
 name = "shalatguard-desktop"
-version = "1.0.0"
+version = "1.1.0"
 description = "ShalatGuard Desktop - Pengingat dan pengunci layar saat waktu shalat"
 authors = ["ShalatGuard"]
 edition = "2021"

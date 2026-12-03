@@ -38,10 +38,10 @@ export const EMERGENCY_COOLDOWN_MS = 5 * 60_000; // 5 minutes grace period
 export function createDefaultSettings(): AppSettings {
   return {
     location: {
-      cityId: 'jakarta',
-      cityName: 'Jakarta',
-      latitude: -6.2088,
-      longitude: 106.8456,
+      cityId: 'pasar-minggu',
+      cityName: 'Pasar Minggu, Jakarta Selatan',
+      latitude: -6.2846,
+      longitude: 106.8414,
     },
     prayers: {
       fajr: { enabled: true, durationMinutes: 15, ihtiyatMinutes: 2 },
@@ -351,6 +351,79 @@ export function validateCoordinates(
     valid: true,
     latitude: Number(latitude.toFixed(4)),
     longitude: Number(longitude.toFixed(4)),
+  };
+}
+
+export function roundCoordinate(value: number): number {
+  return Number(value.toFixed(4));
+}
+
+export type GoogleMapsParseResult =
+  | { valid: true; latitude: number; longitude: number }
+  | { valid: false; error: string };
+
+/**
+ * Extracts latitude and longitude from Google Maps URLs, supporting:
+ * - `@lat,lng` (e.g. https://www.google.com/maps/@-6.2846,106.8414,17z)
+ * - `?q=lat,lng`, `&q=lat,lng`, `?ll=lat,lng`, `?query=lat,lng`, `?center=lat,lng`
+ * - `!3dlat!4dlng` (place data pin format)
+ */
+export function parseGoogleMapsUrl(rawInput: string): GoogleMapsParseResult {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return {
+      valid: false,
+      error: 'Tempel tautan Google Maps yang berisi koordinat lokasi.',
+    };
+  }
+
+  let decoded = trimmed;
+  try {
+    decoded = decodeURIComponent(trimmed);
+  } catch {
+    decoded = trimmed;
+  }
+
+  const patterns: RegExp[] = [
+    /[?&](?:q|query|ll|center)=\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/i,
+    /@\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/,
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+  ];
+
+  for (const pattern of patterns) {
+    const match = decoded.match(pattern);
+    if (match) {
+      const lat = Number(match[1]);
+      const lng = Number(match[2]);
+      if (
+        Number.isFinite(lat) &&
+        Number.isFinite(lng) &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lng >= -180 &&
+        lng <= 180
+      ) {
+        return {
+          valid: true,
+          latitude: roundCoordinate(lat),
+          longitude: roundCoordinate(lng),
+        };
+      }
+    }
+  }
+
+  if (/maps\.app\.goo\.gl|goo\.gl\/maps/i.test(trimmed)) {
+    return {
+      valid: false,
+      error:
+        'Tautan pendek (maps.app.goo.gl) belum memuat koordinat. Buka tautan di browser terlebih dahulu lalu salin URL lengkap yang memuat @lat,lng atau ?q=lat,lng.',
+    };
+  }
+
+  return {
+    valid: false,
+    error:
+      'Koordinat tidak ditemukan dalam URL. Gunakan format Google Maps yang memuat @lat,lng atau ?q=lat,lng.',
   };
 }
 

@@ -2,8 +2,15 @@ import type { CityPreset } from '../types/prayer';
 
 export const INDONESIA_CITIES: CityPreset[] = [
   {
+    id: 'pasar-minggu',
+    name: 'Pasar Minggu, Jakarta Selatan',
+    province: 'DKI Jakarta',
+    latitude: -6.2846,
+    longitude: 106.8414,
+  },
+  {
     id: 'jakarta',
-    name: 'Jakarta',
+    name: 'Jakarta Pusat',
     province: 'DKI Jakarta',
     latitude: -6.2088,
     longitude: 106.8456,
@@ -77,12 +84,5 @@ export const INDONESIA_CITIES: CityPreset[] = [
     province: 'Jawa Timur',
     latitude: -7.9666,
     longitude: 112.6326,
-  },
-  {
-    id: 'banda-aceh',
-    name: 'Banda Aceh',
-    province: 'Aceh',
-    latitude: 5.5483,
-    longitude: 95.3238,
   },
 ];

@@ -62,6 +62,31 @@ export function LockScreen({
     return () => window.clearInterval(timer);
   }, [showEmergency, evaluation.meetsLength]);
 
+  // Block standard exit/fullscreen/reload shortcuts while locked
+  useEffect(() => {
+    const handleWindowKeyDown = (e: globalThis.KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const isBlockedShortcut =
+        e.key === 'Escape' ||
+        e.key === 'F11' ||
+        e.key === 'F5' ||
+        (e.altKey && e.key === 'F4') ||
+        ((e.ctrlKey || e.metaKey) && (key === 'w' || key === 'q' || key === 'r'));
+
+      if (isBlockedShortcut) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    window.addEventListener('keydown', handleWindowKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', handleWindowKeyDown, {
+        capture: true,
+      });
+    };
+  }, []);
+
   function triggerPasteBlockedNotice() {
     setPasteWarning(
       'Tempel teks (Paste / Ctrl+V) dinonaktifkan. Ketik alasan darurat Anda secara manual.'

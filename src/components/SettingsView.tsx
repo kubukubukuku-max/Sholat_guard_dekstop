@@ -3,6 +3,7 @@ import {
   Check,
   Download,
   ExternalLink,
+  Link2,
   MapPin,
   Minus,
   Monitor,
@@ -25,6 +26,7 @@ import {
   clampIhtiyatMinutes,
   formatClockTime,
   formatIhtiyatLabel,
+  parseGoogleMapsUrl,
   PRAYER_LABELS,
   PRAYER_ORDER,
   resolveLocationTimeZone,
@@ -35,6 +37,7 @@ import {
   GITHUB_REPO,
   type UpdateCheckState,
 } from '../utils/updater';
+import { LocationMapPicker } from './LocationMapPicker';
 import { ToggleSwitch } from './ToggleSwitch';
 
 interface SettingsViewProps {
@@ -79,6 +82,10 @@ export function SettingsView({
   const [coordError, setCoordError] = useState<string | null>(null);
   const [coordSaved, setCoordSaved] = useState(false);
 
+  const [mapsUrlInput, setMapsUrlInput] = useState('');
+  const [mapsUrlError, setMapsUrlError] = useState<string | null>(null);
+  const [mapsUrlStatus, setMapsUrlStatus] = useState<string | null>(null);
+
   useEffect(() => {
     setLatInput(String(settings.location.latitude));
     setLngInput(String(settings.location.longitude));
@@ -92,6 +99,74 @@ export function SettingsView({
 
   const scheduleMap = new Map(schedule.map((item) => [item.key, item]));
   const { timeZone } = resolveLocationTimeZone(settings.location);
+
+  function applyCoordinatesFromExternalSource(
+    nextLat: number,
+    nextLng: number,
+    customLabel?: string
+  ) {
+    const resolvedLabel =
+      customLabel ??
+      (settings.location.cityId === 'custom'
+        ? settings.location.cityName
+        : 'Lokasi Peta Pilihan');
+    onSaveManualLocation(resolvedLabel, nextLat, nextLng);
+    setLatInput(String(nextLat));
+    setLngInput(String(nextLng));
+    setCoordError(null);
+  }
+
+  function handleMapSelect(nextLat: number, nextLng: number) {
+    applyCoordinatesFromExternalSource(nextLat, nextLng);
+    setMapsUrlError(null);
+    setMapsUrlStatus(null);
+    setCoordSaved(true);
+    window.setTimeout(() => setCoordSaved(false), 2000);
+  }
+
+  function applyGoogleMapsUrl(rawUrl: string, showErrorOnFailure: boolean) {
+    const parsed = parseGoogleMapsUrl(rawUrl);
+    if (!parsed.valid) {
+      if (showErrorOnFailure) {
+        setMapsUrlError(parsed.error);
+      }
+      setMapsUrlStatus(null);
+      return false;
+    }
+
+    setMapsUrlError(null);
+    applyCoordinatesFromExternalSource(
+      parsed.latitude,
+      parsed.longitude,
+      'Lokasi Google Maps'
+    );
+    setMapsUrlStatus(
+      `Koordinat diekstrak (${parsed.latitude.toFixed(4)}, ${parsed.longitude.toFixed(4)}) dan jadwal diperbarui.`
+    );
+    return true;
+  }
+
+  function handleMapsUrlChange(nextVal: string) {
+    setMapsUrlInput(nextVal);
+    if (!nextVal.trim()) {
+      setMapsUrlError(null);
+      setMapsUrlStatus(null);
+      return;
+    }
+    // Auto-extract immediately if pasted URL already holds valid coordinates
+    const parsed = parseGoogleMapsUrl(nextVal);
+    if (parsed.valid) {
+      applyGoogleMapsUrl(nextVal, false);
+    } else {
+      setMapsUrlError(null);
+      setMapsUrlStatus(null);
+    }
+  }
+
+  function handleMapsUrlSubmit(e: FormEvent) {
+    e.preventDefault();
+    applyGoogleMapsUrl(mapsUrlInput, true);
+  }
 
   function handleCoordinateSubmit(e: FormEvent) {
     e.preventDefault();
@@ -181,6 +256,64 @@ export function SettingsView({
 
           <hr className="border-[#ECE4D8] dark:border-[#2E2720]" />
 
+          {/* Interactive Leaflet OpenStreetMap Picker */}
+          <LocationMapPicker
+            latitude={settings.location.latitude}
+            longitude={settings.location.longitude}
+            cityName={settings.location.cityName}
+            onSelectCoordinates={handleMapSelect}
+          />
+
+          <hr className="border-[#ECE4D8] dark:border-[#2E2720]" />
+
+          {/* Google Maps URL Extractor */}
+          <form onSubmit={handleMapsUrlSubmit} className="space-y-3">
+            <label
+              htmlFor="google-maps-url-input"
+              className="flex items-center gap-2 text-xs font-medium text-[#6B5E50] dark:text-[#A89B8B]"
+            >
+              <Link2 aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>Tempel URL Google Maps (@lat,lng atau ?q=lat,lng)</span>
+            </label>
+
+            <div className="flex flex-col gap-2.5 sm:flex-row">
+              <input
+                id="google-maps-url-input"
+                type="url"
+                value={mapsUrlInput}
+                onChange={(e) => handleMapsUrlChange(e.target.value)}
+                placeholder="https://www.google.com/maps/@-6.2846,106.8414,17z"
+                className="h-10 flex-1 rounded-lg border border-[#DCD2C3] bg-[#F8F5EE] px-3 text-sm text-[#241E18] placeholder:text-[#9A8D7F] focus:border-[#8C5A32] focus:outline-none dark:border-[#3A3229] dark:bg-[#171411] dark:text-[#F2ECE2] dark:placeholder:text-[#6E6356] dark:focus:border-[#C8935B]"
+              />
+              <button
+                type="submit"
+                className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-[#DCD2C3] bg-[#F8F5EE] px-4 text-xs font-medium text-[#241E18] whitespace-nowrap transition-colors hover:bg-[#EFE8DC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:border-[#3A3229] dark:bg-[#191613] dark:text-[#F2ECE2] dark:hover:bg-[#2A241E]"
+              >
+                Ekstrak Lokasi
+              </button>
+            </div>
+
+            {mapsUrlError && (
+              <p
+                role="alert"
+                data-testid="gmaps-url-error"
+                className="text-xs font-medium text-[#B9382C] dark:text-[#E57368]"
+              >
+                {mapsUrlError}
+              </p>
+            )}
+            {mapsUrlStatus && (
+              <p
+                data-testid="gmaps-url-status"
+                className="text-xs font-medium text-[#3A6B44] dark:text-[#7BBF88]"
+              >
+                {mapsUrlStatus}
+              </p>
+            )}
+          </form>
+
+          <hr className="border-[#ECE4D8] dark:border-[#2E2720]" />
+
           {/* Manual Latitude / Longitude form */}
           <form onSubmit={handleCoordinateSubmit} className="space-y-4">
             <div className="flex items-center gap-2 text-xs font-medium text-[#6B5E50] dark:text-[#A89B8B]">
@@ -219,7 +352,7 @@ export function SettingsView({
                   inputMode="decimal"
                   value={latInput}
                   onChange={(e) => setLatInput(e.target.value)}
-                  placeholder="-6.2088"
+                  placeholder="-6.2846"
                   className="h-10 w-full rounded-lg border border-[#DCD2C3] bg-[#F8F5EE] px-3 font-mono text-sm tabular-nums text-[#241E18] placeholder:text-[#9A8D7F] focus:border-[#8C5A32] focus:outline-none dark:border-[#3A3229] dark:bg-[#171411] dark:text-[#F2ECE2] dark:placeholder:text-[#6E6356] dark:focus:border-[#C8935B]"
                 />
               </div>
@@ -237,7 +370,7 @@ export function SettingsView({
                   inputMode="decimal"
                   value={lngInput}
                   onChange={(e) => setLngInput(e.target.value)}
-                  placeholder="106.8456"
+                  placeholder="106.8414"
                   className="h-10 w-full rounded-lg border border-[#DCD2C3] bg-[#F8F5EE] px-3 font-mono text-sm tabular-nums text-[#241E18] placeholder:text-[#9A8D7F] focus:border-[#8C5A32] focus:outline-none dark:border-[#3A3229] dark:bg-[#171411] dark:text-[#F2ECE2] dark:placeholder:text-[#6E6356] dark:focus:border-[#C8935B]"
                 />
               </div>

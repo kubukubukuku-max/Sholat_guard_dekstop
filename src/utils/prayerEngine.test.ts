@@ -11,8 +11,51 @@ import {
   findNextPrayer,
   formatCountdown,
   formatMinutesSeconds,
+  parseGoogleMapsUrl,
   validateCoordinates,
 } from './prayerEngine';
+
+test('default location is Pasar Minggu, Jakarta Selatan with +2m Kemenag ihtiyat', () => {
+  const defaults = createDefaultSettings();
+  assert.equal(defaults.location.latitude, -6.2846);
+  assert.equal(defaults.location.longitude, 106.8414);
+  assert.match(defaults.location.cityName, /Pasar Minggu/i);
+  for (const key of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as const) {
+    assert.equal(defaults.prayers[key].ihtiyatMinutes, 2);
+  }
+});
+
+test('parseGoogleMapsUrl extracts @lat,lng, ?q=lat,lng, and !3d!4d formats', () => {
+  const atUrl = parseGoogleMapsUrl(
+    'https://www.google.com/maps/place/Pasar+Minggu/@-6.2846123,106.8414456,17z/data=!3m1!4b1'
+  );
+  assert.equal(atUrl.valid, true);
+  if (atUrl.valid) {
+    assert.equal(atUrl.latitude, -6.2846);
+    assert.equal(atUrl.longitude, 106.8414);
+  }
+
+  const queryUrl = parseGoogleMapsUrl(
+    'https://maps.google.com/?q=-7.7956,110.3695'
+  );
+  assert.equal(queryUrl.valid, true);
+  if (queryUrl.valid) {
+    assert.equal(queryUrl.latitude, -7.7956);
+    assert.equal(queryUrl.longitude, 110.3695);
+  }
+
+  const encodedQueryUrl = parseGoogleMapsUrl(
+    'https://www.google.com/maps/search/?api=1&query=-6.9175%2C107.6191'
+  );
+  assert.equal(encodedQueryUrl.valid, true);
+  if (encodedQueryUrl.valid) {
+    assert.equal(encodedQueryUrl.latitude, -6.9175);
+    assert.equal(encodedQueryUrl.longitude, 107.6191);
+  }
+
+  const shortUrl = parseGoogleMapsUrl('https://maps.app.goo.gl/xyz123');
+  assert.equal(shortUrl.valid, false);
+});
 
 test('Kemenag RI parameters strictly enforce Fajr 20° and Isha 18°', () => {
   const params = createKemenagParams();

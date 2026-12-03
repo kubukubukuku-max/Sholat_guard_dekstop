@@ -24,7 +24,12 @@ import {
   saveCooldownUntilMs,
   saveSettings,
 } from './utils/storage';
-import { invokeLockScreen, invokeUnlockScreen } from './utils/tauriBridge';
+import { Lock } from 'lucide-react';
+import {
+  getOverlayContext,
+  invokeLockScreen,
+  invokeUnlockScreen,
+} from './utils/tauriBridge';
 import {
   FALLBACK_APP_VERSION,
   fetchLatestReleaseUpdate,
@@ -33,6 +38,34 @@ import {
 } from './utils/updater';
 
 export default function App() {
+  const overlayContext = getOverlayContext();
+  if (overlayContext) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 flex flex-col items-center justify-center bg-[#14110E] px-8 text-center text-[#F3EDE3] select-none"
+      >
+        <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#3B3228] bg-[#1F1A15] text-[#C8935B]">
+          <Lock aria-hidden="true" className="h-6 w-6 stroke-[1.6]" />
+        </div>
+        <p className="text-sm font-medium text-[#C8935B]">
+          Saatnya Menunaikan Shalat
+        </p>
+        <h1 className="mt-2 text-4xl font-semibold tracking-tight text-[#F6F1E9]">
+          Waktu {overlayContext.prayerLabel}
+        </h1>
+        <p className="mt-3 max-w-md text-sm leading-relaxed text-[#A89B8B]">
+          Layar ini dikunci selama sesi ibadah. Gunakan layar utama untuk melihat hitung mundur atau Akses Darurat.
+        </p>
+      </div>
+    );
+  }
+
+  return <MainApp />;
+}
+
+function MainApp() {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [now, setNow] = useState<Date>(() => new Date());
@@ -98,12 +131,23 @@ export default function App() {
     saveCooldownUntilMs(cooldownUntilMs);
   }, [cooldownUntilMs]);
 
-  // 1-second master clock tick
+  // 1-second master clock tick + immediate resync when monitor wakes from sleep
   useEffect(() => {
-    const id = window.setInterval(() => {
-      setNow(new Date());
-    }, 1000);
-    return () => window.clearInterval(id);
+    const syncNow = () => setNow(new Date());
+    const id = window.setInterval(syncNow, 1000);
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        syncNow();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', syncNow);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', syncNow);
+    };
   }, []);
 
   // Recompute daily prayer schedule and next prayer
@@ -164,7 +208,7 @@ export default function App() {
         totalDurationMs: Math.max(1_000, endsAtMs - startedAtMs),
         reminderText: PRAYER_REMINDERS[prayer.key],
       });
-      void invokeLockScreen();
+      void invokeLockScreen(prayer.label);
     }
   }, [activeLock, cooldownUntilMs, now, nowMs, settings]);
 
@@ -256,7 +300,7 @@ export default function App() {
       totalDurationMs: durationMs,
       reminderText: PRAYER_REMINDERS[targetPrayer.key],
     });
-    void invokeLockScreen();
+    void invokeLockScreen(targetPrayer.label);
   }, [nextPrayer.prayer]);
 
   const handleEmergencyUnlock = useCallback(() => {
