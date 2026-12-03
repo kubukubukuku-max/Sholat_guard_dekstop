@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { openUrl } from '@tauri-apps/plugin-opener';
 
 export interface OverlayContext {
   prayerLabel: string;
@@ -39,4 +40,32 @@ export async function invokeUnlockScreen(): Promise<void> {
   } catch {
     // Non-fatal fallback
   }
+}
+
+export async function openExternalUrl(
+  url: string
+): Promise<'tauri' | 'browser' | 'failed'> {
+  if (!/^https?:\/\//i.test(url)) {
+    return 'failed';
+  }
+
+  if (isTauriRuntime()) {
+    try {
+      await openUrl(url);
+      return 'tauri';
+    } catch {
+      // Fallback to browser window.open below
+    }
+  }
+
+  if (typeof window !== 'undefined' && typeof window.open === 'function') {
+    try {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return 'browser';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  return 'failed';
 }

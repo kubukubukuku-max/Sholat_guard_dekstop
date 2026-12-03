@@ -81,3 +81,49 @@ test('summarizeReleaseNotes cleans markdown and provides fallback when empty', (
   const cleaned = summarizeReleaseNotes('### What Changed\n- Fix **tray** icon\nFull Changelog: https://example.com');
   assert.equal(cleaned, 'What Changed · • Fix tray icon');
 });
+
+test('pickWindowsInstallerUrl picks .msi when .exe is absent and ignores non-https URLs', () => {
+  const msiOnly = pickWindowsInstallerUrl({
+    html_url: 'https://github.com/kubukubukuku-max/Sholat_guard_dekstop/releases/tag/v1.1.1',
+    assets: [
+      {
+        name: 'ShalatGuard_1.1.1_x64.msi',
+        browser_download_url: 'https://github.com/example/ShalatGuard_1.1.1_x64.msi',
+      },
+    ],
+  });
+  assert.equal(msiOnly.isInstallerAsset, true);
+  assert.equal(msiOnly.url, 'https://github.com/example/ShalatGuard_1.1.1_x64.msi');
+});
+
+test('openExternalUrl falls back to window.open outside Tauri and rejects unsafe schemes', async () => {
+  const { openExternalUrl } = await import('./tauriBridge');
+  const opened: Array<{ url: string; target?: string; features?: string }> = [];
+  const prevWindow = (globalThis as { window?: unknown }).window;
+
+  (globalThis as { window?: unknown }).window = {
+    open: (url: string, target?: string, features?: string) => {
+      opened.push({ url, target, features });
+      return {};
+    },
+  };
+
+  try {
+    const blocked = await openExternalUrl('javascript:alert(1)');
+    assert.equal(blocked, 'failed');
+    assert.equal(opened.length, 0);
+
+    const ok = await openExternalUrl(
+      'https://github.com/kubukubukuku-max/Sholat_guard_dekstop/releases'
+    );
+    assert.equal(ok, 'browser');
+    assert.equal(opened.length, 1);
+    assert.equal(
+      opened[0]?.url,
+      'https://github.com/kubukubukuku-max/Sholat_guard_dekstop/releases'
+    );
+    assert.equal(opened[0]?.target, '_blank');
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
+});

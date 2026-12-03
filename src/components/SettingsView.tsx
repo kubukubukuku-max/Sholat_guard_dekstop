@@ -45,7 +45,9 @@ interface SettingsViewProps {
   schedule: ScheduledPrayer[];
   appVersion: string;
   updateState: UpdateCheckState;
+  updateFeedback: string | null;
   onCheckUpdates: () => void;
+  onOpenExternalUrl: (url: string, feedbackMessage?: string) => void;
   onSelectCity: (city: CityPreset) => void;
   onSaveManualLocation: (
     cityName: string,
@@ -69,7 +71,9 @@ export function SettingsView({
   schedule,
   appVersion,
   updateState,
+  updateFeedback,
   onCheckUpdates,
+  onOpenExternalUrl,
   onSelectCity,
   onSaveManualLocation,
   onUpdatePrayer,
@@ -691,7 +695,7 @@ export function SettingsView({
                 type="button"
                 disabled={updateState.status === 'checking'}
                 onClick={onCheckUpdates}
-                className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#241E18] px-4 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors duration-150 hover:bg-[#3A3128] disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
+                className="cursor-pointer inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#241E18] px-4 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors duration-150 hover:bg-[#3A3128] disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
               >
                 <RefreshCw
                   aria-hidden="true"
@@ -706,23 +710,27 @@ export function SettingsView({
                 </span>
               </button>
 
-              <a
-                href={GITHUB_RELEASES_PAGE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#DCD2C3] bg-[#F8F5EE] px-3 text-xs font-medium text-[#4C4136] whitespace-nowrap transition-colors hover:bg-[#EFE8DC] dark:border-[#3A3229] dark:bg-[#191613] dark:text-[#C5B9AA] dark:hover:bg-[#2A241E]"
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenExternalUrl(
+                    GITHUB_RELEASES_PAGE_URL,
+                    'Membuka halaman rilis di browser...'
+                  )
+                }
+                className="pointer-events-auto cursor-pointer inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#DCD2C3] bg-[#F8F5EE] px-3 text-xs font-medium text-[#4C4136] whitespace-nowrap transition-colors hover:bg-[#EFE8DC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:border-[#3A3229] dark:bg-[#191613] dark:text-[#C5B9AA] dark:hover:bg-[#2A241E]"
               >
                 <span>Halaman Rilis</span>
                 <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
-              </a>
+              </button>
             </div>
           </div>
 
-          {updateState.status !== 'idle' && (
+          {(updateState.status !== 'idle' || updateFeedback) && (
             <div
               aria-live="polite"
               data-testid="update-status-panel"
-              className="border-t border-[#ECE4D8] pt-4 dark:border-[#2E2720]"
+              className="space-y-2 border-t border-[#ECE4D8] pt-4 dark:border-[#2E2720]"
             >
               {updateState.status === 'checking' && (
                 <p className="text-xs text-[#6B5E50] dark:text-[#A89B8B]">
@@ -755,16 +763,29 @@ export function SettingsView({
                       {updateState.update.releaseNotes}
                     </p>
                   </div>
-                  <a
-                    href={updateState.update.downloadUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 self-start sm:self-center rounded-lg bg-[#8C5A32] px-3.5 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors hover:bg-[#764B28] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenExternalUrl(
+                        updateState.update.downloadUrl,
+                        'Membuka unduhan di browser...'
+                      )
+                    }
+                    className="pointer-events-auto cursor-pointer inline-flex h-9 shrink-0 items-center justify-center gap-1.5 self-start sm:self-center rounded-lg bg-[#8C5A32] px-3.5 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors hover:bg-[#764B28] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
                   >
                     <Download aria-hidden="true" className="h-3.5 w-3.5" />
-                    <span>Unduh Update</span>
-                  </a>
+                    <span>Update Sekarang</span>
+                  </button>
                 </div>
+              )}
+
+              {updateFeedback && (
+                <p
+                  data-testid="settings-update-feedback"
+                  className="text-xs font-medium text-[#8C5A32] dark:text-[#C8935B]"
+                >
+                  {updateFeedback}
+                </p>
               )}
             </div>
           )}

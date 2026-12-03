@@ -131,6 +131,7 @@ fn get_lock_state(state: State<'_, LockState>) -> bool {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(LockState {
             is_locked: AtomicBool::new(false),
             overlay_labels: Mutex::new(Vec::new()),

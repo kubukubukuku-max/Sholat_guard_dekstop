@@ -4,6 +4,21 @@
   "description": "Default capabilities for the ShalatGuard Desktop main window",
   "windows": ["main"],
   "permissions": [
-    "core:default"
+    "core:default",
+    "opener:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://github.com/*"
+        },
+        {
+          "url": "https://*.github.com/*"
+        },
+        {
+          "url": "https://*.githubusercontent.com/*"
+        }
+      ]
+    }
   ]
 }

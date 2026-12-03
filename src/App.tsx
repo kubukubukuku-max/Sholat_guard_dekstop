@@ -29,6 +29,7 @@ import {
   getOverlayContext,
   invokeLockScreen,
   invokeUnlockScreen,
+  openExternalUrl,
 } from './utils/tauriBridge';
 import {
   FALLBACK_APP_VERSION,
@@ -80,8 +81,18 @@ function MainApp() {
   const [dismissedUpdateTag, setDismissedUpdateTag] = useState<string | null>(
     null
   );
+  const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
 
   const completedWindowsRef = useRef<Set<string>>(new Set());
+  const feedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   // Resolve installed app version and silently check GitHub Releases on launch
   useEffect(() => {
@@ -336,6 +347,23 @@ function MainApp() {
     }
   }, [updateState]);
 
+  const handleOpenExternalUrl = useCallback(
+    (url: string, feedbackMessage?: string) => {
+      if (feedbackMessage) {
+        setUpdateFeedback(feedbackMessage);
+        if (feedbackTimerRef.current !== null) {
+          window.clearTimeout(feedbackTimerRef.current);
+        }
+        feedbackTimerRef.current = window.setTimeout(() => {
+          setUpdateFeedback(null);
+          feedbackTimerRef.current = null;
+        }, 4000);
+      }
+      void openExternalUrl(url);
+    },
+    []
+  );
+
   return (
     <div className="flex min-h-screen flex-col md:flex-row bg-[#F6F2EB] text-[#241E18] dark:bg-[#171411] dark:text-[#F2ECE2]">
       <Sidebar
@@ -353,6 +381,8 @@ function MainApp() {
             nextPrayer={nextPrayer}
             cooldownRemainingMs={cooldownRemainingMs}
             availableUpdate={availableUpdate}
+            updateFeedback={updateFeedback}
+            onOpenExternalUrl={handleOpenExternalUrl}
             onDismissUpdate={handleDismissUpdate}
             onTogglePrayer={handleTogglePrayer}
             onTestLockScreen={handleTestLockScreen}
@@ -364,7 +394,9 @@ function MainApp() {
             schedule={schedule}
             appVersion={appVersion}
             updateState={updateState}
+            updateFeedback={updateFeedback}
             onCheckUpdates={() => void handleManualUpdateCheck()}
+            onOpenExternalUrl={handleOpenExternalUrl}
             onSelectCity={handleSelectCity}
             onSaveManualLocation={handleSaveManualLocation}
             onUpdatePrayer={handleUpdatePrayer}

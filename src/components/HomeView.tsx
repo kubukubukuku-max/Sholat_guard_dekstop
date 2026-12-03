@@ -34,6 +34,8 @@ interface HomeViewProps {
   nextPrayer: NextPrayerInfo;
   cooldownRemainingMs: number;
   availableUpdate: UpdateInfo | null;
+  updateFeedback: string | null;
+  onOpenExternalUrl: (url: string, feedbackMessage?: string) => void;
   onDismissUpdate: () => void;
   onTogglePrayer: (key: PrayerKey, enabled: boolean) => void;
   onTestLockScreen: () => void;
@@ -55,6 +57,8 @@ export function HomeView({
   nextPrayer,
   cooldownRemainingMs,
   availableUpdate,
+  updateFeedback,
+  onOpenExternalUrl,
   onDismissUpdate,
   onTogglePrayer,
   onTestLockScreen,
@@ -116,24 +120,37 @@ export function HomeView({
               <p className="text-xs leading-relaxed text-[#5F5347] dark:text-[#B5A898]">
                 {availableUpdate.releaseNotes}
               </p>
+              {updateFeedback && (
+                <p
+                  aria-live="polite"
+                  data-testid="update-open-feedback"
+                  className="text-xs font-medium text-[#8C5A32] dark:text-[#C8935B]"
+                >
+                  {updateFeedback}
+                </p>
+              )}
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2 self-start sm:self-center">
-            <a
-              href={availableUpdate.downloadUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#8C5A32] px-3.5 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors duration-150 hover:bg-[#764B28] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
+            <button
+              type="button"
+              onClick={() =>
+                onOpenExternalUrl(
+                  availableUpdate.downloadUrl,
+                  'Membuka unduhan di browser...'
+                )
+              }
+              className="pointer-events-auto cursor-pointer inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#8C5A32] px-3.5 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors duration-150 hover:bg-[#764B28] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
             >
               <Download aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>Unduh Update</span>
-            </a>
+              <span>Update Sekarang</span>
+            </button>
             <button
               type="button"
               onClick={onDismissUpdate}
               aria-label="Tutup notifikasi pembaruan"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-[#6B5E50] transition-colors hover:border-[#D8C5AE] hover:bg-[#EDE2D3] hover:text-[#241E18] dark:text-[#A89B8B] dark:hover:border-[#4A3B2A] dark:hover:bg-[#31281F] dark:hover:text-[#F2ECE2]"
+              className="cursor-pointer flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-[#6B5E50] transition-colors hover:border-[#D8C5AE] hover:bg-[#EDE2D3] hover:text-[#241E18] dark:text-[#A89B8B] dark:hover:border-[#4A3B2A] dark:hover:bg-[#31281F] dark:hover:text-[#F2ECE2]"
             >
               <X aria-hidden="true" className="h-4 w-4" />
             </button>
