@@ -11,8 +11,6 @@ import type {
   PrayerKey,
   PrayerScheduleSource,
   PrayerSourceMode,
-  ProcessGuardReport,
-  ProcessGuardSettings,
   ThemeMode,
 } from './types/prayer';
 import {
@@ -36,9 +34,7 @@ import {
 import { Lock } from 'lucide-react';
 import {
   getOverlayContext,
-  invokeEnforceProcessGuard,
   invokeLockScreen,
-  invokeScanProcesses,
   invokeUnlockScreen,
   openExternalUrl,
 } from './utils/tauriBridge';
@@ -95,9 +91,6 @@ function MainApp() {
   const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
   const [prayerOverrides, setPrayerOverrides] =
     useState<DailyPrayerOverrides | null>(null);
-  const [lastGuardReport, setLastGuardReport] =
-    useState<ProcessGuardReport | null>(null);
-  const [isScanningProcesses, setIsScanningProcesses] = useState(false);
 
   const completedWindowsRef = useRef<Set<string>>(new Set());
   const feedbackTimerRef = useRef<number | null>(null);
@@ -277,11 +270,6 @@ function MainApp() {
         totalDurationMs: Math.max(1_000, endsAtMs - startedAtMs),
         reminderText: PRAYER_REMINDERS[prayer.key],
       });
-      if (settings.processGuard.enabled) {
-        void invokeEnforceProcessGuard(settings.processGuard).then(
-          setLastGuardReport
-        );
-      }
       void invokeLockScreen(prayer.label);
     }
   }, [activeLock, cooldownUntilMs, now, nowMs, prayerOverrides, settings]);
@@ -359,29 +347,6 @@ function MainApp() {
     },
     []
   );
-
-  const handleUpdateProcessGuard = useCallback(
-    (patch: Partial<ProcessGuardSettings>) => {
-      setSettings((prev) => ({
-        ...prev,
-        processGuard: {
-          ...prev.processGuard,
-          ...patch,
-        },
-      }));
-    },
-    []
-  );
-
-  const handleRunDryRunScan = useCallback(async () => {
-    setIsScanningProcesses(true);
-    try {
-      const report = await invokeScanProcesses(settings.processGuard);
-      setLastGuardReport(report);
-    } finally {
-      setIsScanningProcesses(false);
-    }
-  }, [settings.processGuard]);
 
   const handleResetDefaults = useCallback(() => {
     setSettings(createDefaultSettings());
@@ -464,7 +429,6 @@ function MainApp() {
         onSelectTab={setActiveTab}
         location={settings.location}
         scheduleSource={scheduleSource}
-        processGuardEnabled={settings.processGuard.enabled}
       />
 
       <main className="flex-1 overflow-y-auto px-5 py-7 sm:px-8 sm:py-9 lg:px-12">
@@ -475,8 +439,6 @@ function MainApp() {
             schedule={schedule}
             nextPrayer={nextPrayer}
             scheduleSource={scheduleSource}
-            processGuard={settings.processGuard}
-            lastGuardReport={lastGuardReport}
             cooldownRemainingMs={cooldownRemainingMs}
             availableUpdate={availableUpdate}
             updateFeedback={updateFeedback}
@@ -491,8 +453,6 @@ function MainApp() {
             settings={settings}
             schedule={schedule}
             scheduleSource={scheduleSource}
-            lastGuardReport={lastGuardReport}
-            isScanningProcesses={isScanningProcesses}
             appVersion={appVersion}
             updateState={updateState}
             updateFeedback={updateFeedback}
@@ -503,8 +463,6 @@ function MainApp() {
             onUpdatePrayer={handleUpdatePrayer}
             onChangeTheme={handleChangeTheme}
             onChangePrayerSource={handleChangePrayerSource}
-            onUpdateProcessGuard={handleUpdateProcessGuard}
-            onRunDryRunScan={() => void handleRunDryRunScan()}
             onResetDefaults={handleResetDefaults}
           />
         )}

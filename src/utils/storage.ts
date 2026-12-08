@@ -10,7 +10,6 @@ import {
   createDefaultSettings,
   PRAYER_ORDER,
 } from './prayerEngine';
-import { sanitizeProcessGuardSettings } from './processRegistry';
 
 const SETTINGS_STORAGE_KEY = 'shalatguard.settings.v1';
 const COOLDOWN_STORAGE_KEY = 'shalatguard.cooldownUntilMs.v1';
@@ -77,9 +76,7 @@ export function loadSettings(): AppSettings {
         ? parsed.prayerSource
         : defaults.prayerSource;
 
-    const processGuard = sanitizeProcessGuardSettings(parsed.processGuard);
-
-    return { location, prayers, theme, prayerSource, processGuard };
+    return { location, prayers, theme, prayerSource };
   } catch {
     return defaults;
   }

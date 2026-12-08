@@ -3,7 +3,6 @@ import {
   Download,
   Lock,
   Moon,
-  ShieldCheck,
   Sun,
   Sunrise,
   Sunset,
@@ -14,8 +13,6 @@ import type {
   LocationConfig,
   PrayerKey,
   PrayerScheduleSource,
-  ProcessGuardReport,
-  ProcessGuardSettings,
   ScheduledPrayer,
 } from '../types/prayer';
 import {
@@ -37,8 +34,6 @@ interface HomeViewProps {
   schedule: ScheduledPrayer[];
   nextPrayer: NextPrayerInfo;
   scheduleSource: PrayerScheduleSource;
-  processGuard: ProcessGuardSettings;
-  lastGuardReport: ProcessGuardReport | null;
   cooldownRemainingMs: number;
   availableUpdate: UpdateInfo | null;
   updateFeedback: string | null;
@@ -63,8 +58,6 @@ export function HomeView({
   schedule,
   nextPrayer,
   scheduleSource,
-  processGuard,
-  lastGuardReport,
   cooldownRemainingMs,
   availableUpdate,
   updateFeedback,
@@ -75,9 +68,6 @@ export function HomeView({
   onClearCooldown,
 }: HomeViewProps) {
   const activeCount = schedule.filter((item) => item.enabled).length;
-  const activeBlacklistCount = processGuard.blacklist.filter(
-    (rule) => rule.enabled
-  ).length;
   const nowMs = now.getTime();
   const { timeZone, zoneLabel } = resolveLocationTimeZone(location);
 
@@ -269,47 +259,6 @@ export function HomeView({
               className="mt-1 font-mono text-4xl sm:text-5xl font-semibold tracking-tight tabular-nums text-[#241E18] dark:text-[#F2ECE2]"
             >
               {formatCountdown(nextPrayer.remainingMs)}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Security-First Process Guard status summary */}
-      <section
-        aria-label="Status keamanan proses dan perlindungan perbankan"
-        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#E5DDD0] bg-[#FDFBF7] px-5 py-4 dark:border-[#332C24] dark:bg-[#211D18]"
-      >
-        <div className="flex items-start gap-3">
-          <div
-            aria-hidden="true"
-            className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#C9DEC9] bg-[#EDF5EE] text-[#3A6B44] dark:border-[#2F4E35] dark:bg-[#1C2A1F] dark:text-[#7BBF88]"
-          >
-            <ShieldCheck className="h-4 w-4 stroke-[1.8]" />
-          </div>
-          <div className="space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium text-[#241E18] dark:text-[#F2ECE2]">
-                {processGuard.enabled
-                  ? processGuard.dryRun
-                    ? 'Process Guard: Mode Simulasi (Dry-Run)'
-                    : 'Process Guard: Auto-Close Aktif'
-                  : 'Process Guard: Nonaktif'}
-              </p>
-              <span className="rounded-md bg-[#EDF5EE] px-2 py-0.5 text-[11px] font-medium text-[#3A6B44] dark:bg-[#1C2A1F] dark:text-[#7BBF88]">
-                Perlindungan Perbankan & Sistem Kritis Terkunci Aktif
-              </span>
-            </div>
-            <p className="text-xs text-[#6B5E50] dark:text-[#A89B8B]">
-              {activeBlacklistCount} aturan aplikasi distraksi aktif · Browser,
-              aplikasi bank, VPN & proses OS selalu kebal terminasi.
-              {lastGuardReport && (
-                <>
-                  {' '}
-                  Audit terakhir: {lastGuardReport.closed.length} target,{' '}
-                  {lastGuardReport.protectedSkipped.length} aplikasi dilindungi
-                  dilewati.
-                </>
-              )}
             </p>
           </div>
         </div>

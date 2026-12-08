@@ -1,9 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import type {
-  ProcessGuardReport,
-  ProcessGuardSettings,
-} from '../types/prayer';
 
 export interface OverlayContext {
   prayerLabel: string;
@@ -44,40 +40,6 @@ export async function invokeUnlockScreen(): Promise<void> {
   } catch {
     // Non-fatal fallback
   }
-}
-
-export async function invokeScanProcesses(
-  request: ProcessGuardSettings
-): Promise<ProcessGuardReport> {
-  if (!isTauriRuntime()) {
-    return {
-      timestampMs: Date.now(),
-      dryRun: true,
-      scannedCount: 0,
-      closed: [],
-      protectedSkipped: [],
-      failed: [],
-    };
-  }
-  return invoke<ProcessGuardReport>('scan_running_processes', {
-    request: { ...request, dryRun: true },
-  });
-}
-
-export async function invokeEnforceProcessGuard(
-  request: ProcessGuardSettings
-): Promise<ProcessGuardReport> {
-  if (!isTauriRuntime()) {
-    return {
-      timestampMs: Date.now(),
-      dryRun: request.dryRun,
-      scannedCount: 0,
-      closed: [],
-      protectedSkipped: [],
-      failed: [],
-    };
-  }
-  return invoke<ProcessGuardReport>('enforce_process_guard', { request });
 }
 
 export async function openExternalUrl(

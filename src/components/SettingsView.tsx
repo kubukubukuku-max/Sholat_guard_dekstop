@@ -4,7 +4,6 @@ import {
   Download,
   ExternalLink,
   Link2,
-  Lock,
   MapPin,
   Minus,
   Monitor,
@@ -12,10 +11,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  ShieldAlert,
-  ShieldCheck,
   Sun,
-  Trash2,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -23,8 +19,6 @@ import type {
   PrayerKey,
   PrayerScheduleSource,
   PrayerSourceMode,
-  ProcessGuardReport,
-  ProcessGuardSettings,
   ScheduledPrayer,
   ThemeMode,
 } from '../types/prayer';
@@ -41,12 +35,6 @@ import {
   validateCoordinates,
 } from '../utils/prayerEngine';
 import {
-  checkImmutableProtection,
-  DISTRACTION_CATEGORY_LABELS,
-  IMMUTABLE_PROTECTED_GROUPS,
-  normalizeProcessIdentifier,
-} from '../utils/processRegistry';
-import {
   GITHUB_RELEASES_PAGE_URL,
   GITHUB_REPO,
   type UpdateCheckState,
@@ -58,8 +46,6 @@ interface SettingsViewProps {
   settings: AppSettings;
   schedule: ScheduledPrayer[];
   scheduleSource: PrayerScheduleSource;
-  lastGuardReport: ProcessGuardReport | null;
-  isScanningProcesses: boolean;
   appVersion: string;
   updateState: UpdateCheckState;
   updateFeedback: string | null;
@@ -81,8 +67,6 @@ interface SettingsViewProps {
   ) => void;
   onChangeTheme: (theme: ThemeMode) => void;
   onChangePrayerSource: (source: PrayerSourceMode) => void;
-  onUpdateProcessGuard: (patch: Partial<ProcessGuardSettings>) => void;
-  onRunDryRunScan: () => void;
   onResetDefaults: () => void;
 }
 
@@ -90,8 +74,6 @@ export function SettingsView({
   settings,
   schedule,
   scheduleSource,
-  lastGuardReport,
-  isScanningProcesses,
   appVersion,
   updateState,
   updateFeedback,
@@ -102,8 +84,6 @@ export function SettingsView({
   onUpdatePrayer,
   onChangeTheme,
   onChangePrayerSource,
-  onUpdateProcessGuard,
-  onRunDryRunScan,
   onResetDefaults,
 }: SettingsViewProps) {
   const [latInput, setLatInput] = useState(String(settings.location.latitude));
@@ -115,13 +95,6 @@ export function SettingsView({
   const [mapsUrlInput, setMapsUrlInput] = useState('');
   const [mapsUrlError, setMapsUrlError] = useState<string | null>(null);
   const [mapsUrlStatus, setMapsUrlStatus] = useState<string | null>(null);
-
-  const [newDistractionName, setNewDistractionName] = useState('');
-  const [newDistractionExe, setNewDistractionExe] = useState('');
-  const [blacklistAddError, setBlacklistAddError] = useState<string | null>(
-    null
-  );
-  const [newWhitelistInput, setNewWhitelistInput] = useState('');
 
   useEffect(() => {
     setLatInput(String(settings.location.latitude));
@@ -219,90 +192,6 @@ export function SettingsView({
     onSaveManualLocation(cleanName, result.latitude, result.longitude);
     setCoordSaved(true);
     window.setTimeout(() => setCoordSaved(false), 2500);
-  }
-
-  function handleToggleBlacklistRule(ruleId: string, enabled: boolean) {
-    onUpdateProcessGuard({
-      blacklist: settings.processGuard.blacklist.map((rule) =>
-        rule.id === ruleId ? { ...rule, enabled } : rule
-      ),
-    });
-  }
-
-  function handleAddCustomBlacklist(e: FormEvent) {
-    e.preventDefault();
-    const exeNorm = normalizeProcessIdentifier(newDistractionExe);
-    const label = newDistractionName.trim() || exeNorm;
-
-    if (!exeNorm) {
-      setBlacklistAddError(
-        'Masukkan nama executable (mis. tiktok) atau macOS Bundle ID.'
-      );
-      return;
-    }
-
-    const protection = checkImmutableProtection(exeNorm);
-    if (protection.protected) {
-      setBlacklistAddError(
-        `Ditolak (Security-First): "${exeNorm}" termasuk kategori terlindungi permanen (${protection.groupLabel}).`
-      );
-      return;
-    }
-
-    const alreadyExists = settings.processGuard.blacklist.some(
-      (rule) =>
-        rule.executables.includes(exeNorm) || rule.bundleIds.includes(exeNorm)
-    );
-    if (alreadyExists) {
-      setBlacklistAddError(`"${exeNorm}" sudah ada di daftar distraksi.`);
-      return;
-    }
-
-    setBlacklistAddError(null);
-    const isBundleStyle = exeNorm.includes('.') && !exeNorm.endsWith('.exe');
-    onUpdateProcessGuard({
-      blacklist: [
-        ...settings.processGuard.blacklist,
-        {
-          id: `custom-${Date.now()}`,
-          name: label,
-          category: 'custom',
-          executables: isBundleStyle ? [] : [exeNorm],
-          bundleIds: isBundleStyle ? [exeNorm] : [],
-          enabled: true,
-        },
-      ],
-    });
-    setNewDistractionName('');
-    setNewDistractionExe('');
-  }
-
-  function handleRemoveCustomBlacklist(ruleId: string) {
-    onUpdateProcessGuard({
-      blacklist: settings.processGuard.blacklist.filter(
-        (rule) => rule.id !== ruleId
-      ),
-    });
-  }
-
-  function handleAddCustomWhitelist(e: FormEvent) {
-    e.preventDefault();
-    const norm = normalizeProcessIdentifier(newWhitelistInput);
-    if (!norm) return;
-    if (!settings.processGuard.customWhitelist.includes(norm)) {
-      onUpdateProcessGuard({
-        customWhitelist: [...settings.processGuard.customWhitelist, norm],
-      });
-    }
-    setNewWhitelistInput('');
-  }
-
-  function handleRemoveCustomWhitelist(entry: string) {
-    onUpdateProcessGuard({
-      customWhitelist: settings.processGuard.customWhitelist.filter(
-        (item) => item !== entry
-      ),
-    });
   }
 
   const themeOptions: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
@@ -747,325 +636,7 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* Section 3: Security-First Process Guard & Banking Protection */}
-      <section aria-labelledby="process-guard-heading" className="space-y-4">
-        <div className="space-y-0.5">
-          <h2
-            id="process-guard-heading"
-            className="text-base font-semibold text-[#241E18] dark:text-[#F2ECE2]"
-          >
-            Keamanan Proses & Perlindungan Perbankan (Process Guard)
-          </h2>
-          <p className="text-xs text-[#6B5E50] dark:text-[#A89B8B]">
-            Menutup aplikasi pengalih perhatian (media sosial/game) saat waktu shalat tiba dengan mekanisme Default-Deny dan Whitelist Perbankan permanen.
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-[#E5DDD0] bg-[#FDFBF7] p-5 sm:p-6 space-y-6 dark:border-[#332C24] dark:bg-[#211D18]">
-          {/* Master & Dry-Run toggles */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-[#E8E0D3] bg-[#F8F5EE] px-4 py-3 dark:border-[#332C24] dark:bg-[#1B1814]">
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium text-[#241E18] dark:text-[#F2ECE2]">
-                  Aktifkan Auto-Close Distraksi
-                </p>
-                <p className="text-xs text-[#6B5E50] dark:text-[#A89B8B]">
-                  Jalankan penutupan proses saat layar shalat aktif.
-                </p>
-              </div>
-              <ToggleSwitch
-                checked={settings.processGuard.enabled}
-                onChange={(enabled) => onUpdateProcessGuard({ enabled })}
-                ariaLabel="Aktifkan Auto-Close Distraksi"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-[#E8E0D3] bg-[#F8F5EE] px-4 py-3 dark:border-[#332C24] dark:bg-[#1B1814]">
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium text-[#241E18] dark:text-[#F2ECE2]">
-                  Mode Simulasi (Dry-Run)
-                </p>
-                <p className="text-xs text-[#6B5E50] dark:text-[#A89B8B]">
-                  Hanya memindai & mencatat target tanpa menutup proses.
-                </p>
-              </div>
-              <ToggleSwitch
-                checked={settings.processGuard.dryRun}
-                onChange={(dryRun) => onUpdateProcessGuard({ dryRun })}
-                ariaLabel="Aktifkan Mode Simulasi Dry-Run"
-              />
-            </div>
-          </div>
-
-          {/* Dry-Run Process Audit */}
-          <div className="space-y-3 rounded-xl border border-[#E5DDD0] bg-[#F8F5EE]/70 p-4 dark:border-[#2E2720] dark:bg-[#191613]">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-[#241E18] dark:text-[#F2ECE2]">
-                  Audit Proses Berjalan (Simulasi Aman)
-                </p>
-                <p className="text-xs text-[#6B5E50] dark:text-[#A89B8B]">
-                  Memverifikasi proses aktif saat ini terhadap Whitelist Perbankan & Blacklist tanpa mengirim sinyal terminasi.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={isScanningProcesses}
-                onClick={onRunDryRunScan}
-                className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#241E18] px-4 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors hover:bg-[#3A3128] disabled:opacity-60 dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
-              >
-                <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                <span>
-                  {isScanningProcesses
-                    ? 'Memindai...'
-                    : 'Audit Proses (Dry-Run)'}
-                </span>
-              </button>
-            </div>
-
-            {lastGuardReport && (
-              <div
-                data-testid="process-guard-report"
-                className="space-y-2 border-t border-[#E5DDD0] pt-3 text-xs dark:border-[#2E2720]"
-              >
-                <p className="font-mono text-[11px] tabular-nums text-[#6B5E50] dark:text-[#A89B8B]">
-                  Dipindai: {lastGuardReport.scannedCount} proses · Target
-                  distraksi: {lastGuardReport.closed.length} · Dilindungi
-                  dilewati: {lastGuardReport.protectedSkipped.length} · Gagal:{' '}
-                  {lastGuardReport.failed.length}
-                </p>
-
-                {lastGuardReport.closed.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="font-medium text-[#8C5A32] dark:text-[#C8935B]">
-                      Target Distraksi Terdeteksi:
-                    </p>
-                    <ul className="space-y-1">
-                      {lastGuardReport.closed.map((entry) => (
-                        <li
-                          key={`${entry.pid}-${entry.status}`}
-                          className="flex items-center justify-between gap-2 rounded-md bg-[#FDFBF7] px-2.5 py-1.5 font-mono text-[11px] dark:bg-[#211D18]"
-                        >
-                          <span className="truncate text-[#241E18] dark:text-[#F2ECE2]">
-                            {entry.name} (PID {entry.pid})
-                          </span>
-                          <span className="shrink-0 text-[#8C5A32] dark:text-[#C8935B]">
-                            {entry.status}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {lastGuardReport.protectedSkipped.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="font-medium text-[#3A6B44] dark:text-[#7BBF88]">
-                      Aplikasi Kritis & Perbankan Dilewati (Aman):
-                    </p>
-                    <ul className="space-y-1">
-                      {lastGuardReport.protectedSkipped
-                        .slice(0, 8)
-                        .map((entry) => (
-                          <li
-                            key={`${entry.pid}-${entry.category}`}
-                            className="flex items-center justify-between gap-2 rounded-md bg-[#EDF5EE]/70 px-2.5 py-1.5 font-mono text-[11px] dark:bg-[#1C2A1F]/70"
-                          >
-                            <span className="truncate text-[#241E18] dark:text-[#F2ECE2]">
-                              {entry.name} (PID {entry.pid})
-                            </span>
-                            <span className="shrink-0 text-[#3A6B44] dark:text-[#7BBF88]">
-                              {entry.category}
-                            </span>
-                          </li>
-                        ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <hr className="border-[#ECE4D8] dark:border-[#2E2720]" />
-
-          {/* Distraction Blacklist */}
-          <div className="space-y-3">
-            <div className="space-y-0.5">
-              <p className="text-sm font-medium text-[#241E18] dark:text-[#F2ECE2]">
-                Daftar Aplikasi Pengalih Perhatian (Blacklist)
-              </p>
-              <p className="text-xs text-[#6B5E50] dark:text-[#A89B8B]">
-                Hanya proses yang cocok persis dengan executable atau Bundle ID aktif di bawah ini yang dapat ditutup (kebijakan Default-Deny).
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {settings.processGuard.blacklist.map((rule) => (
-                <div
-                  key={rule.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[#E8E0D3] bg-[#F8F5EE] px-3.5 py-2.5 dark:border-[#332C24] dark:bg-[#1B1814]"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-xs font-semibold text-[#241E18] dark:text-[#F2ECE2]">
-                        {rule.name}
-                      </span>
-                      <span className="shrink-0 rounded bg-[#ECE4D8] px-1.5 py-0.5 text-[10px] text-[#5F5347] dark:bg-[#2B241D] dark:text-[#B5A898]">
-                        {DISTRACTION_CATEGORY_LABELS[rule.category]}
-                      </span>
-                    </div>
-                    <p className="truncate font-mono text-[11px] text-[#7C6E5F] dark:text-[#96897A]">
-                      {[...rule.executables, ...rule.bundleIds].join(', ')}
-                    </p>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    {rule.category === 'custom' && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveCustomBlacklist(rule.id)}
-                        aria-label={`Hapus ${rule.name}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-[#857666] hover:bg-[#EAE1D3] hover:text-[#B9382C] dark:hover:bg-[#2A241E]"
-                      >
-                        <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                    <ToggleSwitch
-                      checked={rule.enabled}
-                      onChange={(enabled) =>
-                        handleToggleBlacklistRule(rule.id, enabled)
-                      }
-                      ariaLabel={`Aktifkan blokir proses untuk ${rule.name}`}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <form
-              onSubmit={handleAddCustomBlacklist}
-              className="flex flex-col gap-2 pt-1 sm:flex-row"
-            >
-              <input
-                type="text"
-                value={newDistractionName}
-                onChange={(e) => setNewDistractionName(e.target.value)}
-                placeholder="Nama aplikasi (mis. Reddit Desktop)"
-                className="h-9 flex-1 rounded-lg border border-[#DCD2C3] bg-[#F8F5EE] px-3 text-xs text-[#241E18] placeholder:text-[#9A8D7F] focus:border-[#8C5A32] focus:outline-none dark:border-[#3A3229] dark:bg-[#171411] dark:text-[#F2ECE2]"
-              />
-              <input
-                type="text"
-                value={newDistractionExe}
-                onChange={(e) => setNewDistractionExe(e.target.value)}
-                placeholder="Executable / Bundle ID (mis. reddit.exe)"
-                className="h-9 flex-1 rounded-lg border border-[#DCD2C3] bg-[#F8F5EE] px-3 font-mono text-xs text-[#241E18] placeholder:text-[#9A8D7F] focus:border-[#8C5A32] focus:outline-none dark:border-[#3A3229] dark:bg-[#171411] dark:text-[#F2ECE2]"
-              />
-              <button
-                type="submit"
-                className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-[#DCD2C3] bg-[#F8F5EE] px-3.5 text-xs font-medium text-[#241E18] hover:bg-[#EFE8DC] dark:border-[#3A3229] dark:bg-[#191613] dark:text-[#F2ECE2] dark:hover:bg-[#2A241E]"
-              >
-                Tambah ke Blacklist
-              </button>
-            </form>
-
-            {blacklistAddError && (
-              <p
-                role="alert"
-                className="flex items-start gap-1.5 text-xs font-medium text-[#B9382C] dark:text-[#E57368]"
-              >
-                <ShieldAlert
-                  aria-hidden="true"
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                />
-                <span>{blacklistAddError}</span>
-              </p>
-            )}
-          </div>
-
-          <hr className="border-[#ECE4D8] dark:border-[#2E2720]" />
-
-          {/* Immutable Protected Whitelist + Custom Whitelist */}
-          <div className="space-y-3">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-1.5">
-                <Lock
-                  aria-hidden="true"
-                  className="h-3.5 w-3.5 text-[#3A6B44] dark:text-[#7BBF88]"
-                />
-                <p className="text-sm font-medium text-[#241E18] dark:text-[#F2ECE2]">
-                  Perlindungan Permanen (Immutable Whitelist) & Whitelist Kustom
-                </p>
-              </div>
-              <p className="text-xs text-[#6B5E50] dark:text-[#A89B8B]">
-                Kategori berikut dikunci langsung di kernel aplikasi Rust dan tidak dapat dinonaktifkan.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {IMMUTABLE_PROTECTED_GROUPS.map((group) => (
-                <div
-                  key={group.id}
-                  className="rounded-xl border border-[#C9DEC9] bg-[#EDF5EE]/50 p-3.5 dark:border-[#2F4E35] dark:bg-[#1C2A1F]/40"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-[#241E18] dark:text-[#F2ECE2]">
-                      {group.label}
-                    </p>
-                    <span className="shrink-0 rounded bg-[#D8ECD9] px-1.5 py-0.5 text-[10px] font-medium text-[#2E5836] dark:bg-[#273E2B] dark:text-[#8CCF98]">
-                      Terkunci
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-[#4F5D51] dark:text-[#A3B6A5]">
-                    {group.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            <form
-              onSubmit={handleAddCustomWhitelist}
-              className="flex flex-col gap-2 pt-1 sm:flex-row"
-            >
-              <input
-                type="text"
-                value={newWhitelistInput}
-                onChange={(e) => setNewWhitelistInput(e.target.value)}
-                placeholder="Tambah Whitelist Kustom (mis. slack.exe atau com.tinyspeck.slackmacgap)"
-                className="h-9 flex-1 rounded-lg border border-[#DCD2C3] bg-[#F8F5EE] px-3 font-mono text-xs text-[#241E18] placeholder:text-[#9A8D7F] focus:border-[#8C5A32] focus:outline-none dark:border-[#3A3229] dark:bg-[#171411] dark:text-[#F2ECE2]"
-              />
-              <button
-                type="submit"
-                className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-[#DCD2C3] bg-[#F8F5EE] px-3.5 text-xs font-medium text-[#241E18] hover:bg-[#EFE8DC] dark:border-[#3A3229] dark:bg-[#191613] dark:text-[#F2ECE2] dark:hover:bg-[#2A241E]"
-              >
-                Tambah ke Whitelist
-              </button>
-            </form>
-
-            {settings.processGuard.customWhitelist.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {settings.processGuard.customWhitelist.map((entry) => (
-                  <span
-                    key={entry}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#C9DEC9] bg-[#EDF5EE] px-2.5 py-1 font-mono text-[11px] text-[#2E5836] dark:border-[#2F4E35] dark:bg-[#1C2A1F] dark:text-[#8CCF98]"
-                  >
-                    <span>{entry}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveCustomWhitelist(entry)}
-                      aria-label={`Hapus ${entry} dari whitelist`}
-                      className="hover:text-[#B9382C]"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Section 4: Theme & Desktop Behavior */}
+      {/* Section 3: Theme & Desktop Behavior */}
       <section aria-labelledby="appearance-heading" className="space-y-4">
         <div className="space-y-0.5">
           <h2

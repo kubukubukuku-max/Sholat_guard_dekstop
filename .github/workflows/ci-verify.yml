@@ -39,7 +39,7 @@ jobs:
         run: npm run lint
 
       - name: Run frontend unit tests
-        run: npx tsx --test src/utils/prayerEngine.test.ts src/utils/updater.test.ts src/utils/processRegistry.test.ts src/utils/prayerApi.test.ts
+        run: npx tsx --test src/utils/prayerEngine.test.ts src/utils/updater.test.ts src/utils/prayerApi.test.ts
 
       - name: Build frontend bundle
         run: npm run build

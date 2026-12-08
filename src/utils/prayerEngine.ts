@@ -6,7 +6,6 @@ import type {
   PrayerKey,
   ScheduledPrayer,
 } from '../types/prayer';
-import { createDefaultProcessGuardSettings } from './processRegistry';
 
 export const PRAYER_ORDER: PrayerKey[] = [
   'fajr',
@@ -54,7 +53,6 @@ export function createDefaultSettings(): AppSettings {
     },
     theme: 'system',
     prayerSource: 'hybrid',
-    processGuard: createDefaultProcessGuardSettings(),
   };
 }
 

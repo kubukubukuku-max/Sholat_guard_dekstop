@@ -1,5 +1,3 @@
-mod process_guard;
-
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Mutex,
@@ -38,6 +36,7 @@ fn lock_screen(
 
     let _ = window.show();
     let _ = window.unminimize();
+    let _ = window.set_skip_taskbar(true);
     let _ = window.set_always_on_top(true);
     let _ = window.set_fullscreen(true);
 
@@ -122,27 +121,13 @@ fn unlock_screen(
     destroy_overlays(&app, &state);
     let _ = window.set_always_on_top(false);
     let _ = window.set_fullscreen(false);
+    let _ = window.set_skip_taskbar(false);
     Ok(())
 }
 
 #[tauri::command]
 fn get_lock_state(state: State<'_, LockState>) -> bool {
     state.is_locked.load(Ordering::SeqCst)
-}
-
-#[tauri::command]
-fn scan_running_processes(
-    mut request: process_guard::ProcessGuardRequest,
-) -> Result<process_guard::ProcessGuardReport, String> {
-    request.dry_run = true;
-    Ok(process_guard::evaluate_and_enforce(request))
-}
-
-#[tauri::command]
-fn enforce_process_guard(
-    request: process_guard::ProcessGuardRequest,
-) -> Result<process_guard::ProcessGuardReport, String> {
-    Ok(process_guard::evaluate_and_enforce(request))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -206,8 +191,8 @@ pub fn run() {
             tray_builder.build(app)?;
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
                 let state = window.state::<LockState>();
                 if state.is_locked.load(Ordering::SeqCst) {
                     api.prevent_close();
@@ -216,13 +201,20 @@ pub fn run() {
                     let _ = window.hide();
                 }
             }
+            WindowEvent::Focused(false) => {
+                let state = window.state::<LockState>();
+                if state.is_locked.load(Ordering::SeqCst) && window.label() == "main" {
+                    let _ = window.set_always_on_top(true);
+                    let _ = window.set_fullscreen(true);
+                    let _ = window.set_focus();
+                }
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             lock_screen,
             unlock_screen,
-            get_lock_state,
-            scan_running_processes,
-            enforce_process_guard
+            get_lock_state
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
