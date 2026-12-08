@@ -64,7 +64,8 @@ jobs:
           $files += Get-ChildItem -Path "src-tauri/target/release/bundle/msi/*.msi" -ErrorAction SilentlyContinue
           $lines = foreach ($f in $files) {
             $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $($f.Name)"
+            $assetName = $f.Name -replace ' ', '.'
+            "$hash  $assetName"
           }
           $lines | Set-Content -Path "src-tauri/target/release/bundle/SHA256SUMS.txt" -Encoding ASCII
           Get-Content "src-tauri/target/release/bundle/SHA256SUMS.txt"

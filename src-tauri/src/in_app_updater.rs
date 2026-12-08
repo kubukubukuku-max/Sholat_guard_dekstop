@@ -97,9 +97,11 @@ pub fn parse_sha256sums_entry(contents: &str, filename: &str) -> Option<String> 
             .rsplit(['/', '\\'])
             .next()
             .unwrap_or(file_raw)
-            .to_ascii_lowercase();
+            .to_ascii_lowercase()
+            .replace(' ', ".");
+        let target_norm = target.replace(' ', ".");
 
-        if file_base == target
+        if file_base == target_norm
             && hash_raw.len() == 64
             && hash_raw.chars().all(|c| c.is_ascii_hexdigit())
         {
@@ -348,6 +350,10 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa *ShalatGuard.De
 ";
         assert_eq!(
             parse_sha256sums_entry(sums, "ShalatGuard.Desktop_1.4.0_x64-setup.exe").as_deref(),
+            Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        );
+        assert_eq!(
+            parse_sha256sums_entry(sums, "ShalatGuard Desktop_1.4.0_x64-setup.exe").as_deref(),
             Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
         );
         assert_eq!(
