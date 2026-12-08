@@ -1,5 +1,11 @@
-import { Clock, MapPin, Shield, SlidersHorizontal } from 'lucide-react';
-import type { LocationConfig } from '../types/prayer';
+import {
+  Clock,
+  MapPin,
+  Shield,
+  ShieldCheck,
+  SlidersHorizontal,
+} from 'lucide-react';
+import type { LocationConfig, PrayerScheduleSource } from '../types/prayer';
 
 export type MainTab = 'home' | 'settings';
 
@@ -7,9 +13,17 @@ interface SidebarProps {
   activeTab: MainTab;
   onSelectTab: (tab: MainTab) => void;
   location: LocationConfig;
+  scheduleSource: PrayerScheduleSource;
+  processGuardEnabled: boolean;
 }
 
-export function Sidebar({ activeTab, onSelectTab, location }: SidebarProps) {
+export function Sidebar({
+  activeTab,
+  onSelectTab,
+  location,
+  scheduleSource,
+  processGuardEnabled,
+}: SidebarProps) {
   const navItems: { id: MainTab; label: string; icon: typeof Clock }[] = [
     { id: 'home', label: 'Beranda', icon: Clock },
     { id: 'settings', label: 'Pengaturan', icon: SlidersHorizontal },
@@ -63,7 +77,7 @@ export function Sidebar({ activeTab, onSelectTab, location }: SidebarProps) {
           </nav>
         </div>
 
-        <div className="border-t border-[#E5DDD0] pt-4 px-2 dark:border-[#2E2720]">
+        <div className="space-y-3 border-t border-[#E5DDD0] pt-4 px-2 dark:border-[#2E2720]">
           <div className="flex items-start gap-2 text-xs text-[#6B5E50] dark:text-[#A89B8B]">
             <MapPin
               aria-hidden="true"
@@ -77,9 +91,23 @@ export function Sidebar({ activeTab, onSelectTab, location }: SidebarProps) {
                 {location.latitude.toFixed(4)}, {location.longitude.toFixed(4)}
               </p>
               <p className="text-[11px] text-[#7C6E5F] dark:text-[#96897A]">
-                Kemenag RI · Fajar 20° · Isya 18°
+                {scheduleSource === 'aladhan-kemenag'
+                  ? 'Aladhan API · Kemenag RI'
+                  : 'Offline · Kemenag RI (20°/18°)'}
               </p>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-lg border border-[#E5DDD0] bg-[#FDFBF7]/80 px-2.5 py-2 text-[11px] dark:border-[#2E2720] dark:bg-[#211D18]">
+            <ShieldCheck
+              aria-hidden="true"
+              className="h-3.5 w-3.5 shrink-0 text-[#3A6B44] dark:text-[#7BBF88]"
+            />
+            <span className="truncate text-[#4C4136] dark:text-[#C5B9AA]">
+              {processGuardEnabled
+                ? 'Process Guard · Bank Aman'
+                : 'Proteksi Perbankan Aktif'}
+            </span>
           </div>
         </div>
       </aside>
