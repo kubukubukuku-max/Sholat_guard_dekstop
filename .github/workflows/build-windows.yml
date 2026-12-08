@@ -20,7 +20,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -31,7 +31,10 @@ jobs:
           workspaces: "./src-tauri -> target"
 
       - name: Install frontend dependencies
-        run: npm install
+        run: npm install --no-package-lock
+
+      - name: Ensure Windows rolldown native binding
+        run: npm install --no-save --no-package-lock @rolldown/binding-win32-x64-msvc
 
       - name: Read app version from package.json
         id: version

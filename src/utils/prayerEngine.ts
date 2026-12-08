@@ -1,10 +1,12 @@
 import { CalculationMethod, Coordinates, Madhab, PrayerTimes } from 'adhan';
 import type {
   AppSettings,
+  DailyPrayerOverrides,
   LocationConfig,
   PrayerKey,
   ScheduledPrayer,
 } from '../types/prayer';
+import { createDefaultProcessGuardSettings } from './processRegistry';
 
 export const PRAYER_ORDER: PrayerKey[] = [
   'fajr',
@@ -51,6 +53,8 @@ export function createDefaultSettings(): AppSettings {
       isha: { enabled: true, durationMinutes: 15, ihtiyatMinutes: 2 },
     },
     theme: 'system',
+    prayerSource: 'hybrid',
+    processGuard: createDefaultProcessGuardSettings(),
   };
 }
 
@@ -81,7 +85,7 @@ export function resolveLocationTimeZone(location: LocationConfig): {
   return { timeZone: 'Asia/Jayapura', zoneLabel: 'WIT' };
 }
 
-function getCivilDateParts(
+export function getCivilDateParts(
   date: Date,
   timeZone?: string
 ): { year: number; month: number; day: number } {
@@ -96,6 +100,58 @@ function getCivilDateParts(
   const month = Number(parts.find((p) => p.type === 'month')?.value ?? date.getMonth() + 1);
   const day = Number(parts.find((p) => p.type === 'day')?.value ?? date.getDate());
   return { year, month, day };
+}
+
+export function buildCivilDateKey(
+  year: number,
+  month: number,
+  day: number
+): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+export function zonedCivilTimeToDate(
+  year: number,
+  month: number,
+  day: number,
+  hours: number,
+  minutes: number,
+  timeZone?: string
+): Date {
+  if (!timeZone) {
+    return new Date(year, month - 1, day, hours, minutes, 0, 0);
+  }
+
+  const approxUtc = new Date(Date.UTC(year, month - 1, day, hours, minutes, 0, 0));
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+  const parts = formatter.formatToParts(approxUtc);
+  const tzYear = Number(parts.find((p) => p.type === 'year')?.value ?? year);
+  const tzMonth = Number(parts.find((p) => p.type === 'month')?.value ?? month);
+  const tzDay = Number(parts.find((p) => p.type === 'day')?.value ?? day);
+  const tzHour = Number(parts.find((p) => p.type === 'hour')?.value ?? hours) % 24;
+  const tzMinute = Number(parts.find((p) => p.type === 'minute')?.value ?? minutes);
+  const tzSecond = Number(parts.find((p) => p.type === 'second')?.value ?? 0);
+
+  const desiredUtcMs = Date.UTC(year, month - 1, day, hours, minutes, 0, 0);
+  const actualTzAsUtcMs = Date.UTC(
+    tzYear,
+    tzMonth - 1,
+    tzDay,
+    tzHour,
+    tzMinute,
+    tzSecond,
+    0
+  );
+  return new Date(approxUtc.getTime() + (desiredUtcMs - actualTzAsUtcMs));
 }
 
 function addDaysToCivilDate(
@@ -128,7 +184,8 @@ export function calculateScheduleForCivilDate(
   year: number,
   month: number,
   day: number,
-  settings: AppSettings
+  settings: AppSettings,
+  apiOverrides?: DailyPrayerOverrides | null
 ): ScheduledPrayer[] {
   const coords = new Coordinates(
     settings.location.latitude,
@@ -147,10 +204,37 @@ export function calculateScheduleForCivilDate(
     isha: times.isha,
   };
 
+  const { timeZone } = resolveLocationTimeZone(settings.location);
+  const targetDateKey = buildCivilDateKey(year, month, day);
+  const canUseOverrides =
+    settings.prayerSource === 'hybrid' &&
+    apiOverrides &&
+    apiOverrides.dateKey === targetDateKey;
+
   return PRAYER_ORDER.map((key) => {
     const cfg = settings.prayers[key];
+    let baseTime = rawMap[key];
+
+    if (canUseOverrides) {
+      const overrideStr = apiOverrides.timings[key];
+      const match =
+        typeof overrideStr === 'string'
+          ? overrideStr.match(/^(\d{1,2}):(\d{2})/)
+          : null;
+      if (match) {
+        baseTime = zonedCivilTimeToDate(
+          year,
+          month,
+          day,
+          Number(match[1]),
+          Number(match[2]),
+          timeZone
+        );
+      }
+    }
+
     const adjustedTime = new Date(
-      rawMap[key].getTime() + cfg.ihtiyatMinutes * 60_000
+      baseTime.getTime() + cfg.ihtiyatMinutes * 60_000
     );
     const lockTriggerTime = new Date(adjustedTime.getTime() - PRE_LOCK_LEAD_MS);
     const lockEndTime = new Date(
@@ -172,11 +256,18 @@ export function calculateScheduleForCivilDate(
 
 export function calculateDailySchedule(
   date: Date,
-  settings: AppSettings
+  settings: AppSettings,
+  apiOverrides?: DailyPrayerOverrides | null
 ): ScheduledPrayer[] {
   const { timeZone } = resolveLocationTimeZone(settings.location);
   const { year, month, day } = getCivilDateParts(date, timeZone);
-  return calculateScheduleForCivilDate(year, month, day, settings);
+  return calculateScheduleForCivilDate(
+    year,
+    month,
+    day,
+    settings,
+    apiOverrides
+  );
 }
 
 export function buildWindowId(
@@ -197,7 +288,8 @@ export interface NextPrayerInfo {
 
 export function findNextPrayer(
   now: Date,
-  settings: AppSettings
+  settings: AppSettings,
+  apiOverrides?: DailyPrayerOverrides | null
 ): NextPrayerInfo {
   const { timeZone } = resolveLocationTimeZone(settings.location);
   const todayParts = getCivilDateParts(now, timeZone);
@@ -213,7 +305,8 @@ export function findNextPrayer(
     todayParts.year,
     todayParts.month,
     todayParts.day,
-    settings
+    settings,
+    apiOverrides
   );
   const upcomingToday = todaySchedule.find((p) => p.time.getTime() > nowMs);
   if (upcomingToday) {
@@ -228,7 +321,8 @@ export function findNextPrayer(
     tomorrowParts.year,
     tomorrowParts.month,
     tomorrowParts.day,
-    settings
+    settings,
+    apiOverrides
   );
   const upcomingTomorrow =
     tomorrowSchedule.find((p) => p.time.getTime() > nowMs) ??
@@ -255,7 +349,8 @@ export function findActiveLockWindow(
   now: Date,
   settings: AppSettings,
   cooldownUntilMs: number | null,
-  completedWindowIds: ReadonlySet<string>
+  completedWindowIds: ReadonlySet<string>,
+  apiOverrides?: DailyPrayerOverrides | null
 ): ActiveLockMatch | null {
   const nowMs = now.getTime();
   if (cooldownUntilMs !== null && nowMs < cooldownUntilMs) {
@@ -282,19 +377,22 @@ export function findActiveLockWindow(
       prevParts.year,
       prevParts.month,
       prevParts.day,
-      settings
+      settings,
+      apiOverrides
     ),
     ...calculateScheduleForCivilDate(
       todayParts.year,
       todayParts.month,
       todayParts.day,
-      settings
+      settings,
+      apiOverrides
     ),
     ...calculateScheduleForCivilDate(
       nextParts.year,
       nextParts.month,
       nextParts.day,
-      settings
+      settings,
+      apiOverrides
     ),
   ];
 

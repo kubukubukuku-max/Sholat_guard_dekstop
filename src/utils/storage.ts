@@ -1,10 +1,16 @@
-import type { AppSettings, PrayerKey, ThemeMode } from '../types/prayer';
+import type {
+  AppSettings,
+  PrayerKey,
+  PrayerSourceMode,
+  ThemeMode,
+} from '../types/prayer';
 import {
   clampDurationMinutes,
   clampIhtiyatMinutes,
   createDefaultSettings,
   PRAYER_ORDER,
 } from './prayerEngine';
+import { sanitizeProcessGuardSettings } from './processRegistry';
 
 const SETTINGS_STORAGE_KEY = 'shalatguard.settings.v1';
 const COOLDOWN_STORAGE_KEY = 'shalatguard.cooldownUntilMs.v1';
@@ -66,7 +72,14 @@ export function loadSettings(): AppSettings {
           }
         : defaults.location;
 
-    return { location, prayers, theme };
+    const prayerSource: PrayerSourceMode =
+      parsed.prayerSource === 'offline' || parsed.prayerSource === 'hybrid'
+        ? parsed.prayerSource
+        : defaults.prayerSource;
+
+    const processGuard = sanitizeProcessGuardSettings(parsed.processGuard);
+
+    return { location, prayers, theme, prayerSource, processGuard };
   } catch {
     return defaults;
   }

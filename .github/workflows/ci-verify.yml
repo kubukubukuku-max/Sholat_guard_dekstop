@@ -1,0 +1,51 @@
+name: CI Verify
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - "feat/**"
+
+jobs:
+  verify:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm install --no-package-lock
+
+      - name: Ensure Windows rolldown native binding
+        run: npm install --no-save --no-package-lock @rolldown/binding-win32-x64-msvc
+
+      - name: TypeScript typecheck
+        run: npm run lint
+
+      - name: Run frontend unit tests
+        run: npx tsx --test src/utils/prayerEngine.test.ts src/utils/updater.test.ts src/utils/processRegistry.test.ts src/utils/prayerApi.test.ts
+
+      - name: Build frontend bundle
+        run: npm run build
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Check Rust Tauri backend
+        run: cargo check --manifest-path src-tauri/Cargo.toml

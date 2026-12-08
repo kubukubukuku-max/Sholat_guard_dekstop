@@ -1,3 +1,5 @@
+mod process_guard;
+
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Mutex,
@@ -128,6 +130,21 @@ fn get_lock_state(state: State<'_, LockState>) -> bool {
     state.is_locked.load(Ordering::SeqCst)
 }
 
+#[tauri::command]
+fn scan_running_processes(
+    mut request: process_guard::ProcessGuardRequest,
+) -> Result<process_guard::ProcessGuardReport, String> {
+    request.dry_run = true;
+    Ok(process_guard::evaluate_and_enforce(request))
+}
+
+#[tauri::command]
+fn enforce_process_guard(
+    request: process_guard::ProcessGuardRequest,
+) -> Result<process_guard::ProcessGuardReport, String> {
+    Ok(process_guard::evaluate_and_enforce(request))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -203,7 +220,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             lock_screen,
             unlock_screen,
-            get_lock_state
+            get_lock_state,
+            scan_running_processes,
+            enforce_process_guard
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

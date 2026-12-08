@@ -6,18 +6,27 @@ import { Sidebar, type MainTab } from './components/Sidebar';
 import type {
   AppSettings,
   CityPreset,
+  DailyPrayerOverrides,
   LockSession,
   PrayerKey,
+  PrayerScheduleSource,
+  PrayerSourceMode,
+  ProcessGuardReport,
+  ProcessGuardSettings,
   ThemeMode,
 } from './types/prayer';
 import {
+  buildCivilDateKey,
   calculateDailySchedule,
   createDefaultSettings,
   EMERGENCY_COOLDOWN_MS,
   findActiveLockWindow,
   findNextPrayer,
+  getCivilDateParts,
   PRAYER_REMINDERS,
+  resolveLocationTimeZone,
 } from './utils/prayerEngine';
+import { fetchAladhanKemenagTimings } from './utils/prayerApi';
 import {
   loadCooldownUntilMs,
   loadSettings,
@@ -27,7 +36,9 @@ import {
 import { Lock } from 'lucide-react';
 import {
   getOverlayContext,
+  invokeEnforceProcessGuard,
   invokeLockScreen,
+  invokeScanProcesses,
   invokeUnlockScreen,
   openExternalUrl,
 } from './utils/tauriBridge';
@@ -82,6 +93,11 @@ function MainApp() {
     null
   );
   const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
+  const [prayerOverrides, setPrayerOverrides] =
+    useState<DailyPrayerOverrides | null>(null);
+  const [lastGuardReport, setLastGuardReport] =
+    useState<ProcessGuardReport | null>(null);
+  const [isScanningProcesses, setIsScanningProcesses] = useState(false);
 
   const completedWindowsRef = useRef<Set<string>>(new Set());
   const feedbackTimerRef = useRef<number | null>(null);
@@ -161,16 +177,57 @@ function MainApp() {
     };
   }, []);
 
+  // Sync daily prayer times with Aladhan API (Kemenag RI method=20) when hybrid mode is active
+  const { timeZone: locationTimeZone } = resolveLocationTimeZone(
+    settings.location
+  );
+  const civilParts = getCivilDateParts(now, locationTimeZone);
+  const currentCivilDateKey = buildCivilDateKey(
+    civilParts.year,
+    civilParts.month,
+    civilParts.day
+  );
+
+  useEffect(() => {
+    if (settings.prayerSource === 'offline') {
+      setPrayerOverrides(null);
+      return;
+    }
+
+    let cancelled = false;
+    void fetchAladhanKemenagTimings(now, settings).then((result) => {
+      if (!cancelled) {
+        setPrayerOverrides(result);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    settings.prayerSource,
+    settings.location.latitude,
+    settings.location.longitude,
+    currentCivilDateKey,
+  ]);
+
+  const scheduleSource: PrayerScheduleSource =
+    settings.prayerSource === 'hybrid' &&
+    prayerOverrides?.dateKey === currentCivilDateKey
+      ? 'aladhan-kemenag'
+      : 'offline-kemenag';
+
   // Recompute daily prayer schedule and next prayer
   const minuteBucket = Math.floor(now.getTime() / 60_000);
   const schedule = useMemo(() => {
-    return calculateDailySchedule(now, settings);
+    return calculateDailySchedule(now, settings, prayerOverrides);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [minuteBucket, settings]);
+  }, [minuteBucket, settings, prayerOverrides]);
 
   const nextPrayer = useMemo(
-    () => findNextPrayer(now, settings),
-    [now, settings]
+    () => findNextPrayer(now, settings, prayerOverrides),
+    [now, settings, prayerOverrides]
   );
 
   // Clear expired emergency cooldown
@@ -202,7 +259,8 @@ function MainApp() {
       now,
       settings,
       cooldownUntilMs,
-      completedWindowsRef.current
+      completedWindowsRef.current,
+      prayerOverrides
     );
 
     if (match) {
@@ -219,9 +277,14 @@ function MainApp() {
         totalDurationMs: Math.max(1_000, endsAtMs - startedAtMs),
         reminderText: PRAYER_REMINDERS[prayer.key],
       });
+      if (settings.processGuard.enabled) {
+        void invokeEnforceProcessGuard(settings.processGuard).then(
+          setLastGuardReport
+        );
+      }
       void invokeLockScreen(prayer.label);
     }
-  }, [activeLock, cooldownUntilMs, now, nowMs, settings]);
+  }, [activeLock, cooldownUntilMs, now, nowMs, prayerOverrides, settings]);
 
   const handleTogglePrayer = useCallback((key: PrayerKey, enabled: boolean) => {
     setSettings((prev) => ({
@@ -289,6 +352,36 @@ function MainApp() {
   const handleChangeTheme = useCallback((theme: ThemeMode) => {
     setSettings((prev) => ({ ...prev, theme }));
   }, []);
+
+  const handleChangePrayerSource = useCallback(
+    (prayerSource: PrayerSourceMode) => {
+      setSettings((prev) => ({ ...prev, prayerSource }));
+    },
+    []
+  );
+
+  const handleUpdateProcessGuard = useCallback(
+    (patch: Partial<ProcessGuardSettings>) => {
+      setSettings((prev) => ({
+        ...prev,
+        processGuard: {
+          ...prev.processGuard,
+          ...patch,
+        },
+      }));
+    },
+    []
+  );
+
+  const handleRunDryRunScan = useCallback(async () => {
+    setIsScanningProcesses(true);
+    try {
+      const report = await invokeScanProcesses(settings.processGuard);
+      setLastGuardReport(report);
+    } finally {
+      setIsScanningProcesses(false);
+    }
+  }, [settings.processGuard]);
 
   const handleResetDefaults = useCallback(() => {
     setSettings(createDefaultSettings());
@@ -370,6 +463,8 @@ function MainApp() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         location={settings.location}
+        scheduleSource={scheduleSource}
+        processGuardEnabled={settings.processGuard.enabled}
       />
 
       <main className="flex-1 overflow-y-auto px-5 py-7 sm:px-8 sm:py-9 lg:px-12">
@@ -379,6 +474,9 @@ function MainApp() {
             location={settings.location}
             schedule={schedule}
             nextPrayer={nextPrayer}
+            scheduleSource={scheduleSource}
+            processGuard={settings.processGuard}
+            lastGuardReport={lastGuardReport}
             cooldownRemainingMs={cooldownRemainingMs}
             availableUpdate={availableUpdate}
             updateFeedback={updateFeedback}
@@ -392,6 +490,9 @@ function MainApp() {
           <SettingsView
             settings={settings}
             schedule={schedule}
+            scheduleSource={scheduleSource}
+            lastGuardReport={lastGuardReport}
+            isScanningProcesses={isScanningProcesses}
             appVersion={appVersion}
             updateState={updateState}
             updateFeedback={updateFeedback}
@@ -401,6 +502,9 @@ function MainApp() {
             onSaveManualLocation={handleSaveManualLocation}
             onUpdatePrayer={handleUpdatePrayer}
             onChangeTheme={handleChangeTheme}
+            onChangePrayerSource={handleChangePrayerSource}
+            onUpdateProcessGuard={handleUpdateProcessGuard}
+            onRunDryRunScan={() => void handleRunDryRunScan()}
             onResetDefaults={handleResetDefaults}
           />
         )}
