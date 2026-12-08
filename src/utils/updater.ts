@@ -28,9 +28,26 @@ export interface UpdateInfo {
   releaseTitle: string;
   releaseNotes: string;
   downloadUrl: string;
+  assetName: string | null;
+  checksumUrl: string | null;
   releasePageUrl: string;
   isInstallerAsset: boolean;
   publishedAt: string | null;
+}
+
+export type UpdateInstallState =
+  | { status: 'idle' }
+  | {
+      status: 'downloading' | 'verifying' | 'installing';
+      downloadedBytes: number;
+      totalBytes: number | null;
+      percent: number | null;
+      message: string;
+    }
+  | { status: 'error'; message: string };
+
+export function formatBytesToMb(bytes: number): string {
+  return `${(Math.max(0, bytes) / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export type UpdateCheckState =
@@ -86,6 +103,7 @@ export function normalizeVersionLabel(version: string): string {
  */
 export function pickWindowsInstallerUrl(release: GitHubReleaseResponse): {
   url: string;
+  assetName: string | null;
   isInstallerAsset: boolean;
 } {
   const assets = Array.isArray(release.assets) ? release.assets : [];
@@ -98,7 +116,11 @@ export function pickWindowsInstallerUrl(release: GitHubReleaseResponse): {
       asset.browser_download_url.startsWith('https://')
   );
   if (exeAsset) {
-    return { url: exeAsset.browser_download_url, isInstallerAsset: true };
+    return {
+      url: exeAsset.browser_download_url,
+      assetName: exeAsset.name,
+      isInstallerAsset: true,
+    };
   }
 
   const msiAsset = assets.find(
@@ -109,7 +131,11 @@ export function pickWindowsInstallerUrl(release: GitHubReleaseResponse): {
       asset.browser_download_url.startsWith('https://')
   );
   if (msiAsset) {
-    return { url: msiAsset.browser_download_url, isInstallerAsset: true };
+    return {
+      url: msiAsset.browser_download_url,
+      assetName: msiAsset.name,
+      isInstallerAsset: true,
+    };
   }
 
   const safeReleaseUrl =
@@ -118,7 +144,21 @@ export function pickWindowsInstallerUrl(release: GitHubReleaseResponse): {
       ? release.html_url
       : GITHUB_RELEASES_PAGE_URL;
 
-  return { url: safeReleaseUrl, isInstallerAsset: false };
+  return { url: safeReleaseUrl, assetName: null, isInstallerAsset: false };
+}
+
+export function pickChecksumAssetUrl(
+  release: GitHubReleaseResponse
+): string | null {
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const checksumAsset = assets.find(
+    (asset) =>
+      typeof asset.name === 'string' &&
+      asset.name.trim().toLowerCase() === 'sha256sums.txt' &&
+      typeof asset.browser_download_url === 'string' &&
+      asset.browser_download_url.startsWith('https://')
+  );
+  return checksumAsset ? checksumAsset.browser_download_url : null;
 }
 
 /**
@@ -160,7 +200,8 @@ export function evaluateLatestRelease(
     return null;
   }
 
-  const { url, isInstallerAsset } = pickWindowsInstallerUrl(release);
+  const { url, assetName, isInstallerAsset } = pickWindowsInstallerUrl(release);
+  const checksumUrl = pickChecksumAssetUrl(release);
   const releasePageUrl =
     typeof release.html_url === 'string' &&
     release.html_url.startsWith('https://')
@@ -174,6 +215,8 @@ export function evaluateLatestRelease(
     releaseTitle: release.name?.trim() || `ShalatGuard Desktop ${tagName}`,
     releaseNotes: summarizeReleaseNotes(release.body),
     downloadUrl: url,
+    assetName,
+    checksumUrl,
     releasePageUrl,
     isInstallerAsset,
     publishedAt: release.published_at ?? null,

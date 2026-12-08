@@ -1,8 +1,23 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
 export interface OverlayContext {
   prayerLabel: string;
+}
+
+export interface UpdateProgressEvent {
+  stage: 'downloading' | 'verifying' | 'installing' | 'error';
+  downloadedBytes: number;
+  totalBytes: number | null;
+  percent: number | null;
+  message: string;
+}
+
+export interface InAppUpdatePayload {
+  downloadUrl: string;
+  assetName: string | null;
+  checksumUrl: string | null;
 }
 
 declare global {
@@ -40,6 +55,28 @@ export async function invokeUnlockScreen(): Promise<void> {
   } catch {
     // Non-fatal fallback
   }
+}
+
+export async function listenUpdateDownloadProgress(
+  onProgress: (payload: UpdateProgressEvent) => void
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<UpdateProgressEvent>('update-download-progress', (event) => {
+    if (event.payload) {
+      onProgress(event.payload);
+    }
+  });
+}
+
+export async function invokeDownloadAndInstallUpdate(
+  payload: InAppUpdatePayload
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    throw new Error('Instalasi langsung hanya tersedia pada aplikasi desktop.');
+  }
+  await invoke('download_and_install_update', { request: payload });
 }
 
 export async function openExternalUrl(

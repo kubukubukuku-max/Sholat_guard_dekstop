@@ -1,6 +1,6 @@
-# Spesifikasi Teknis & Arsitektur: ShalatGuard Desktop (v1.3.0)
+# Spesifikasi Teknis & Arsitektur: ShalatGuard Desktop (v1.4.0)
 
-Dokumen ini menjelaskan arsitektur **ShalatGuard Desktop v1.3.0** — aplikasi desktop berbasis **Tauri v2 + Rust + React** yang menggunakan pendekatan **Zero-Touch Fullscreen Desktop Lock**: mengunci seluruh tampilan desktop di semua monitor secara otomatis saat waktu shalat hampir tiba tanpa memindai atau menghentikan proses latar belakang apa pun.
+Dokumen ini menjelaskan arsitektur **ShalatGuard Desktop v1.4.0** — aplikasi desktop berbasis **Tauri v2 + Rust + React** yang menggunakan pendekatan **Zero-Touch Fullscreen Desktop Lock** serta **Native Rust In-App Auto-Updater**.
 
 ---
 
@@ -42,4 +42,7 @@ flowchart TD
 ## 3. Keamanan Instalasi & Pembaruan Otomatis
 
 * **Instalasi Per-User (NSIS / MSI):** Diinstal di ruang pengguna standar (`%LocalAppData%\Programs\ShalatGuard Desktop`) tanpa eskalasi Administrator.
-* **Auto-Update Discovery (`src/utils/updater.ts`):** Saat diluncurkan (atau lewat tombol **Cek Pembaruan**), aplikasi memeriksa `https://api.github.com/repos/kubukubukuku-max/Sholat_guard_dekstop/releases/latest` dan membandingkan versi terpasang dengan *tag* rilis terbaru untuk mengarahkan pengguna langsung ke aset `.exe` / `.msi` resmi.
+* **Auto-Update Langsung di Dalam Aplikasi (`src-tauri/src/in_app_updater.rs` & `src/utils/updater.ts`):**
+  1. Saat diluncurkan atau ketika tombol **Cek Pembaruan** ditekan, frontend memeriksa `https://api.github.com/repos/kubukubukuku-max/Sholat_guard_dekstop/releases/latest`.
+  2. Ketika pengguna menekan **Update Sekarang**, backend Rust memvalidasi bahwa URL aset berasal dari `https://github.com/kubukubukuku-max/Sholat_guard_dekstop/releases/download/`, lalu mengunduh file `.exe` langsung via HTTPS (`reqwest` + `rustls-tls`) sambil memancarkan event progres ke UI (`update-download-progress`).
+  3. Backend menghitung digest **SHA-256** secara *streaming* dan memverifikasinya terhadap `SHA256SUMS.txt` dari rilis yang sama sebelum mengeksekusi installer NSIS dengan flag `/P /UPDATE /R` (pemasangan pasif dan restart otomatis).

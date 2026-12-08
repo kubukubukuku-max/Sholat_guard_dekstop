@@ -35,9 +35,12 @@ import {
   validateCoordinates,
 } from '../utils/prayerEngine';
 import {
+  formatBytesToMb,
   GITHUB_RELEASES_PAGE_URL,
   GITHUB_REPO,
   type UpdateCheckState,
+  type UpdateInfo,
+  type UpdateInstallState,
 } from '../utils/updater';
 import { LocationMapPicker } from './LocationMapPicker';
 import { ToggleSwitch } from './ToggleSwitch';
@@ -48,8 +51,10 @@ interface SettingsViewProps {
   scheduleSource: PrayerScheduleSource;
   appVersion: string;
   updateState: UpdateCheckState;
+  updateInstallState: UpdateInstallState;
   updateFeedback: string | null;
   onCheckUpdates: () => void;
+  onInstallUpdate: (update: UpdateInfo) => void;
   onOpenExternalUrl: (url: string, feedbackMessage?: string) => void;
   onSelectCity: (city: CityPreset) => void;
   onSaveManualLocation: (
@@ -76,8 +81,10 @@ export function SettingsView({
   scheduleSource,
   appVersion,
   updateState,
+  updateInstallState,
   updateFeedback,
   onCheckUpdates,
+  onInstallUpdate,
   onOpenExternalUrl,
   onSelectCity,
   onSaveManualLocation,
@@ -86,6 +93,10 @@ export function SettingsView({
   onChangePrayerSource,
   onResetDefaults,
 }: SettingsViewProps) {
+  const isInstallingUpdate =
+    updateInstallState.status === 'downloading' ||
+    updateInstallState.status === 'verifying' ||
+    updateInstallState.status === 'installing';
   const [latInput, setLatInput] = useState(String(settings.location.latitude));
   const [lngInput, setLngInput] = useState(String(settings.location.longitude));
   const [labelInput, setLabelInput] = useState(settings.location.cityName);
@@ -809,28 +820,74 @@ export function SettingsView({
               )}
 
               {updateState.status === 'available' && (
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="space-y-1">
-                    <p className="text-xs font-semibold text-[#241E18] dark:text-[#F2ECE2]">
-                      Versi baru tersedia: v{updateState.update.latestVersion}
-                    </p>
-                    <p className="text-xs leading-relaxed text-[#6B5E50] dark:text-[#A89B8B]">
-                      {updateState.update.releaseNotes}
-                    </p>
+                <div className="space-y-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-1">
+                      <p className="text-xs font-semibold text-[#241E18] dark:text-[#F2ECE2]">
+                        Versi baru tersedia: v{updateState.update.latestVersion}
+                      </p>
+                      <p className="text-xs leading-relaxed text-[#6B5E50] dark:text-[#A89B8B]">
+                        {updateState.update.releaseNotes}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isInstallingUpdate}
+                      onClick={() => onInstallUpdate(updateState.update)}
+                      className="pointer-events-auto cursor-pointer inline-flex h-9 shrink-0 items-center justify-center gap-1.5 self-start sm:self-center rounded-lg bg-[#8C5A32] px-3.5 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors hover:bg-[#764B28] disabled:cursor-wait disabled:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
+                    >
+                      {isInstallingUpdate ? (
+                        <RefreshCw
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 animate-spin"
+                        />
+                      ) : (
+                        <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {isInstallingUpdate
+                          ? updateInstallState.status === 'verifying'
+                            ? 'Memverifikasi...'
+                            : updateInstallState.status === 'installing'
+                              ? 'Memasang...'
+                              : `Mengunduh ${updateInstallState.percent ?? 0}%`
+                          : updateInstallState.status === 'error'
+                            ? 'Coba Lagi'
+                            : 'Update Sekarang'}
+                      </span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenExternalUrl(
-                        updateState.update.downloadUrl,
-                        'Membuka unduhan di browser...'
-                      )
-                    }
-                    className="pointer-events-auto cursor-pointer inline-flex h-9 shrink-0 items-center justify-center gap-1.5 self-start sm:self-center rounded-lg bg-[#8C5A32] px-3.5 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors hover:bg-[#764B28] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
-                  >
-                    <Download aria-hidden="true" className="h-3.5 w-3.5" />
-                    <span>Update Sekarang</span>
-                  </button>
+
+                  {isInstallingUpdate && (
+                    <div className="space-y-1.5">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5DDD0] dark:bg-[#332C24]">
+                        <div
+                          className="h-full rounded-full bg-[#8C5A32] transition-all duration-150 dark:bg-[#C8935B]"
+                          style={{
+                            width: `${updateInstallState.percent ?? 100}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-[#6B5E50] dark:text-[#A89B8B]">
+                        <span>{updateInstallState.message}</span>
+                        {updateInstallState.totalBytes !== null && (
+                          <span className="font-mono tabular-nums">
+                            {formatBytesToMb(updateInstallState.downloadedBytes)}{' '}
+                            / {formatBytesToMb(updateInstallState.totalBytes)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {updateInstallState.status === 'error' && (
+                    <p
+                      role="alert"
+                      className="text-xs font-medium text-[#B9382C] dark:text-[#E57368]"
+                    >
+                      {updateInstallState.message}
+                    </p>
+                  )}
                 </div>
               )}
 

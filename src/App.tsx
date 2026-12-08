@@ -34,8 +34,11 @@ import {
 import { Lock } from 'lucide-react';
 import {
   getOverlayContext,
+  invokeDownloadAndInstallUpdate,
   invokeLockScreen,
   invokeUnlockScreen,
+  isTauriRuntime,
+  listenUpdateDownloadProgress,
   openExternalUrl,
 } from './utils/tauriBridge';
 import {
@@ -43,6 +46,8 @@ import {
   fetchLatestReleaseUpdate,
   resolveCurrentAppVersion,
   type UpdateCheckState,
+  type UpdateInfo,
+  type UpdateInstallState,
 } from './utils/updater';
 
 export default function App() {
@@ -89,6 +94,8 @@ function MainApp() {
     null
   );
   const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
+  const [updateInstallState, setUpdateInstallState] =
+    useState<UpdateInstallState>({ status: 'idle' });
   const [prayerOverrides, setPrayerOverrides] =
     useState<DailyPrayerOverrides | null>(null);
 
@@ -99,6 +106,40 @@ function MainApp() {
     return () => {
       if (feedbackTimerRef.current !== null) {
         window.clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Subscribe to native Rust download/verification/install progress events
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let active = true;
+
+    void listenUpdateDownloadProgress((payload) => {
+      if (!active) return;
+      if (payload.stage === 'error') {
+        setUpdateInstallState({ status: 'error', message: payload.message });
+      } else {
+        setUpdateInstallState({
+          status: payload.stage,
+          downloadedBytes: payload.downloadedBytes,
+          totalBytes: payload.totalBytes,
+          percent: payload.percent,
+          message: payload.message,
+        });
+      }
+    }).then((fn) => {
+      if (active) {
+        unlisten = fn;
+      } else {
+        fn();
+      }
+    });
+
+    return () => {
+      active = false;
+      if (unlisten) {
+        unlisten();
       }
     };
   }, []);
@@ -422,6 +463,46 @@ function MainApp() {
     []
   );
 
+  const handleInstallUpdate = useCallback(
+    async (update: UpdateInfo) => {
+      if (
+        isTauriRuntime() &&
+        update.isInstallerAsset &&
+        update.downloadUrl.toLowerCase().endsWith('.exe')
+      ) {
+        setUpdateInstallState({
+          status: 'downloading',
+          downloadedBytes: 0,
+          totalBytes: null,
+          percent: 0,
+          message: 'Menghubungkan ke server pembaruan...',
+        });
+        try {
+          await invokeDownloadAndInstallUpdate({
+            downloadUrl: update.downloadUrl,
+            assetName: update.assetName,
+            checksumUrl: update.checksumUrl,
+          });
+        } catch (err) {
+          const msg =
+            typeof err === 'string'
+              ? err
+              : err instanceof Error
+                ? err.message
+                : 'Gagal mengunduh atau memasang pembaruan.';
+          setUpdateInstallState({ status: 'error', message: msg });
+        }
+        return;
+      }
+
+      handleOpenExternalUrl(
+        update.downloadUrl,
+        'Membuka unduhan di browser...'
+      );
+    },
+    [handleOpenExternalUrl]
+  );
+
   return (
     <div className="flex min-h-screen flex-col md:flex-row bg-[#F6F2EB] text-[#241E18] dark:bg-[#171411] dark:text-[#F2ECE2]">
       <Sidebar
@@ -441,7 +522,9 @@ function MainApp() {
             scheduleSource={scheduleSource}
             cooldownRemainingMs={cooldownRemainingMs}
             availableUpdate={availableUpdate}
+            updateInstallState={updateInstallState}
             updateFeedback={updateFeedback}
+            onInstallUpdate={(u) => void handleInstallUpdate(u)}
             onOpenExternalUrl={handleOpenExternalUrl}
             onDismissUpdate={handleDismissUpdate}
             onTogglePrayer={handleTogglePrayer}
@@ -455,8 +538,10 @@ function MainApp() {
             scheduleSource={scheduleSource}
             appVersion={appVersion}
             updateState={updateState}
+            updateInstallState={updateInstallState}
             updateFeedback={updateFeedback}
             onCheckUpdates={() => void handleManualUpdateCheck()}
+            onInstallUpdate={(u) => void handleInstallUpdate(u)}
             onOpenExternalUrl={handleOpenExternalUrl}
             onSelectCity={handleSelectCity}
             onSaveManualLocation={handleSaveManualLocation}

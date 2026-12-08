@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   evaluateLatestRelease,
   isNewerVersion,
+  pickChecksumAssetUrl,
   pickWindowsInstallerUrl,
   summarizeReleaseNotes,
 } from './updater';
@@ -59,6 +60,10 @@ test('evaluateLatestRelease returns structured update info only when tag is newe
           name: 'ShalatGuard_1.2.0_x64-setup.exe',
           browser_download_url: 'https://github.com/example/ShalatGuard_1.2.0_x64-setup.exe',
         },
+        {
+          name: 'SHA256SUMS.txt',
+          browser_download_url: 'https://github.com/example/SHA256SUMS.txt',
+        },
       ],
     },
     '1.0.0'
@@ -70,6 +75,8 @@ test('evaluateLatestRelease returns structured update info only when tag is newe
     newer.downloadUrl,
     'https://github.com/example/ShalatGuard_1.2.0_x64-setup.exe'
   );
+  assert.equal(newer.assetName, 'ShalatGuard_1.2.0_x64-setup.exe');
+  assert.equal(newer.checksumUrl, 'https://github.com/example/SHA256SUMS.txt');
   assert.ok(newer.releaseNotes.includes('Perbaikan jadwal otomatis'));
 
   const sameVersion = evaluateLatestRelease({ tag_name: 'v1.0.0' }, '1.0.0');
@@ -93,7 +100,33 @@ test('pickWindowsInstallerUrl picks .msi when .exe is absent and ignores non-htt
     ],
   });
   assert.equal(msiOnly.isInstallerAsset, true);
+  assert.equal(msiOnly.assetName, 'ShalatGuard_1.1.1_x64.msi');
   assert.equal(msiOnly.url, 'https://github.com/example/ShalatGuard_1.1.1_x64.msi');
+});
+
+test('pickChecksumAssetUrl returns https SHA256SUMS.txt URL or null', () => {
+  assert.equal(
+    pickChecksumAssetUrl({
+      assets: [
+        {
+          name: 'SHA256SUMS.txt',
+          browser_download_url: 'https://github.com/example/SHA256SUMS.txt',
+        },
+      ],
+    }),
+    'https://github.com/example/SHA256SUMS.txt'
+  );
+  assert.equal(
+    pickChecksumAssetUrl({
+      assets: [
+        {
+          name: 'SHA256SUMS.txt',
+          browser_download_url: 'http://insecure.example.com/SHA256SUMS.txt',
+        },
+      ],
+    }),
+    null
+  );
 });
 
 test('openExternalUrl falls back to window.open outside Tauri and rejects unsafe schemes', async () => {

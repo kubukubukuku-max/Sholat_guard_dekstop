@@ -3,6 +3,7 @@ import {
   Download,
   Lock,
   Moon,
+  RefreshCw,
   Sun,
   Sunrise,
   Sunset,
@@ -25,7 +26,11 @@ import {
   resolveLocationTimeZone,
   type NextPrayerInfo,
 } from '../utils/prayerEngine';
-import type { UpdateInfo } from '../utils/updater';
+import {
+  formatBytesToMb,
+  type UpdateInfo,
+  type UpdateInstallState,
+} from '../utils/updater';
 import { ToggleSwitch } from './ToggleSwitch';
 
 interface HomeViewProps {
@@ -36,7 +41,9 @@ interface HomeViewProps {
   scheduleSource: PrayerScheduleSource;
   cooldownRemainingMs: number;
   availableUpdate: UpdateInfo | null;
+  updateInstallState: UpdateInstallState;
   updateFeedback: string | null;
+  onInstallUpdate: (update: UpdateInfo) => void;
   onOpenExternalUrl: (url: string, feedbackMessage?: string) => void;
   onDismissUpdate: () => void;
   onTogglePrayer: (key: PrayerKey, enabled: boolean) => void;
@@ -60,7 +67,9 @@ export function HomeView({
   scheduleSource,
   cooldownRemainingMs,
   availableUpdate,
+  updateInstallState,
   updateFeedback,
+  onInstallUpdate,
   onOpenExternalUrl,
   onDismissUpdate,
   onTogglePrayer,
@@ -70,6 +79,10 @@ export function HomeView({
   const activeCount = schedule.filter((item) => item.enabled).length;
   const nowMs = now.getTime();
   const { timeZone, zoneLabel } = resolveLocationTimeZone(location);
+  const isInstallingUpdate =
+    updateInstallState.status === 'downloading' ||
+    updateInstallState.status === 'verifying' ||
+    updateInstallState.status === 'installing';
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-8">
@@ -104,60 +117,122 @@ export function HomeView({
         <section
           aria-label="Pembaruan aplikasi tersedia"
           data-testid="update-banner"
-          className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-[#D8BFA3] bg-[#F5ECE0] px-5 py-4 dark:border-[#55422D] dark:bg-[#272018]"
+          className="space-y-3 rounded-xl border border-[#D8BFA3] bg-[#F5ECE0] px-5 py-4 dark:border-[#55422D] dark:bg-[#272018]"
         >
-          <div className="flex min-w-0 items-start gap-3">
-            <Download
-              aria-hidden="true"
-              className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#8C5A32] dark:text-[#C8935B]"
-            />
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <p className="text-sm font-semibold text-[#241E18] dark:text-[#F2ECE2]">
-                  Pembaruan tersedia: v{availableUpdate.latestVersion}
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+              <Download
+                aria-hidden="true"
+                className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#8C5A32] dark:text-[#C8935B]"
+              />
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <p className="text-sm font-semibold text-[#241E18] dark:text-[#F2ECE2]">
+                    Pembaruan tersedia: v{availableUpdate.latestVersion}
+                  </p>
+                  <span className="font-mono text-xs tabular-nums text-[#7C6E5F] dark:text-[#A89B8B]">
+                    Versi saat ini v{availableUpdate.currentVersion}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-[#5F5347] dark:text-[#B5A898]">
+                  {availableUpdate.releaseNotes}
                 </p>
-                <span className="font-mono text-xs tabular-nums text-[#7C6E5F] dark:text-[#A89B8B]">
-                  Versi saat ini v{availableUpdate.currentVersion}
-                </span>
+                {updateFeedback && (
+                  <p
+                    aria-live="polite"
+                    data-testid="update-open-feedback"
+                    className="text-xs font-medium text-[#8C5A32] dark:text-[#C8935B]"
+                  >
+                    {updateFeedback}
+                  </p>
+                )}
               </div>
-              <p className="text-xs leading-relaxed text-[#5F5347] dark:text-[#B5A898]">
-                {availableUpdate.releaseNotes}
-              </p>
-              {updateFeedback && (
-                <p
-                  aria-live="polite"
-                  data-testid="update-open-feedback"
-                  className="text-xs font-medium text-[#8C5A32] dark:text-[#C8935B]"
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2 self-start sm:self-center">
+              <button
+                type="button"
+                disabled={isInstallingUpdate}
+                onClick={() => onInstallUpdate(availableUpdate)}
+                className="pointer-events-auto cursor-pointer inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#8C5A32] px-3.5 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors duration-150 hover:bg-[#764B28] disabled:cursor-wait disabled:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
+              >
+                {isInstallingUpdate ? (
+                  <RefreshCw
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 animate-spin"
+                  />
+                ) : (
+                  <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {isInstallingUpdate
+                    ? updateInstallState.status === 'verifying'
+                      ? 'Memverifikasi...'
+                      : updateInstallState.status === 'installing'
+                        ? 'Memasang...'
+                        : `Mengunduh ${updateInstallState.percent ?? 0}%`
+                    : updateInstallState.status === 'error'
+                      ? 'Coba Lagi'
+                      : 'Update Sekarang'}
+                </span>
+              </button>
+              {!isInstallingUpdate && (
+                <button
+                  type="button"
+                  onClick={onDismissUpdate}
+                  aria-label="Tutup notifikasi pembaruan"
+                  className="cursor-pointer flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-[#6B5E50] transition-colors hover:border-[#D8C5AE] hover:bg-[#EDE2D3] hover:text-[#241E18] dark:text-[#A89B8B] dark:hover:border-[#4A3B2A] dark:hover:bg-[#31281F] dark:hover:text-[#F2ECE2]"
                 >
-                  {updateFeedback}
-                </p>
+                  <X aria-hidden="true" className="h-4 w-4" />
+                </button>
               )}
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 self-start sm:self-center">
-            <button
-              type="button"
-              onClick={() =>
-                onOpenExternalUrl(
-                  availableUpdate.downloadUrl,
-                  'Membuka unduhan di browser...'
-                )
-              }
-              className="pointer-events-auto cursor-pointer inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#8C5A32] px-3.5 text-xs font-medium text-[#FDFBF7] whitespace-nowrap transition-colors duration-150 hover:bg-[#764B28] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C5A32] dark:bg-[#C8935B] dark:text-[#171411] dark:hover:bg-[#D5A36E]"
-            >
-              <Download aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>Update Sekarang</span>
-            </button>
-            <button
-              type="button"
-              onClick={onDismissUpdate}
-              aria-label="Tutup notifikasi pembaruan"
-              className="cursor-pointer flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-[#6B5E50] transition-colors hover:border-[#D8C5AE] hover:bg-[#EDE2D3] hover:text-[#241E18] dark:text-[#A89B8B] dark:hover:border-[#4A3B2A] dark:hover:bg-[#31281F] dark:hover:text-[#F2ECE2]"
-            >
-              <X aria-hidden="true" className="h-4 w-4" />
-            </button>
-          </div>
+          {isInstallingUpdate && (
+            <div className="space-y-1.5 pl-7.5">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5D5C0] dark:bg-[#3C3023]">
+                <div
+                  className="h-full rounded-full bg-[#8C5A32] transition-all duration-150 dark:bg-[#C8935B]"
+                  style={{
+                    width: `${updateInstallState.percent ?? 100}%`,
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-[#6B5E50] dark:text-[#B5A898]">
+                <span>{updateInstallState.message}</span>
+                {updateInstallState.totalBytes !== null && (
+                  <span className="font-mono tabular-nums">
+                    {formatBytesToMb(updateInstallState.downloadedBytes)} /{' '}
+                    {formatBytesToMb(updateInstallState.totalBytes)}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {updateInstallState.status === 'error' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pl-7.5 text-xs">
+              <p
+                role="alert"
+                className="font-medium text-[#B9382C] dark:text-[#E57368]"
+              >
+                {updateInstallState.message}
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenExternalUrl(
+                    availableUpdate.releasePageUrl,
+                    'Membuka halaman rilis di browser...'
+                  )
+                }
+                className="underline text-[#6B5E50] hover:text-[#241E18] dark:text-[#B5A898] dark:hover:text-[#F2ECE2]"
+              >
+                Unduh manual dari GitHub
+              </button>
+            </div>
+          )}
         </section>
       )}
 

@@ -1,3 +1,5 @@
+mod in_app_updater;
+
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Mutex,
@@ -11,6 +13,7 @@ use tauri::{
 
 struct LockState {
     is_locked: AtomicBool,
+    is_updating: AtomicBool,
     overlay_labels: Mutex<Vec<String>>,
 }
 
@@ -130,12 +133,45 @@ fn get_lock_state(state: State<'_, LockState>) -> bool {
     state.is_locked.load(Ordering::SeqCst)
 }
 
+#[tauri::command]
+async fn download_and_install_update(
+    app: AppHandle,
+    state: State<'_, LockState>,
+    request: in_app_updater::InAppUpdateRequest,
+) -> Result<(), String> {
+    if state.is_locked.load(Ordering::SeqCst) {
+        return Err("Tidak dapat memasang pembaruan saat layar blokir shalat sedang aktif.".to_string());
+    }
+
+    if state
+        .is_updating
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("Proses pengunduhan pembaruan sedang berjalan.".to_string());
+    }
+
+    let app_clone = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        in_app_updater::run_in_app_update(app_clone, request)
+    })
+    .await;
+
+    state.is_updating.store(false, Ordering::SeqCst);
+
+    match result {
+        Ok(inner) => inner,
+        Err(e) => Err(format!("Gagal menjalankan proses pembaruan: {e}")),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(LockState {
             is_locked: AtomicBool::new(false),
+            is_updating: AtomicBool::new(false),
             overlay_labels: Mutex::new(Vec::new()),
         })
         .setup(|app| {
@@ -214,7 +250,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             lock_screen,
             unlock_screen,
-            get_lock_state
+            get_lock_state,
+            download_and_install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
