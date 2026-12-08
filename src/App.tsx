@@ -16,6 +16,7 @@ import type {
 import {
   buildCivilDateKey,
   calculateDailySchedule,
+  collectUpcomingLockWindows,
   createDefaultSettings,
   EMERGENCY_COOLDOWN_MS,
   findActiveLockWindow,
@@ -36,8 +37,10 @@ import {
   getOverlayContext,
   invokeDownloadAndInstallUpdate,
   invokeLockScreen,
+  invokeSyncLockSchedule,
   invokeUnlockScreen,
   isTauriRuntime,
+  listenPrayerLockTriggered,
   listenUpdateDownloadProgress,
   openExternalUrl,
 } from './utils/tauriBridge';
@@ -211,6 +214,46 @@ function MainApp() {
     };
   }, []);
 
+  // Subscribe to native Rust background prayer lock trigger (fires even when hidden in System Tray)
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let active = true;
+
+    void listenPrayerLockTriggered((payload) => {
+      if (!active) return;
+      const key = payload.prayerKey as PrayerKey;
+      setNow(new Date());
+      setActiveLock((prev) => {
+        if (prev && !prev.isTest) {
+          return prev;
+        }
+        return {
+          windowId: payload.windowId,
+          prayerKey: key,
+          prayerLabel: payload.prayerLabel,
+          isTest: false,
+          startedAtMs: payload.startedAtMs,
+          endsAtMs: payload.endsAtMs,
+          totalDurationMs: Math.max(1_000, payload.endsAtMs - payload.startedAtMs),
+          reminderText: PRAYER_REMINDERS[key] ?? PRAYER_REMINDERS.dhuhr,
+        };
+      });
+    }).then((fn) => {
+      if (active) {
+        unlisten = fn;
+      } else {
+        fn();
+      }
+    });
+
+    return () => {
+      active = false;
+      if (unlisten) {
+        unlisten();
+      }
+    };
+  }, []);
+
   // Sync daily prayer times with Aladhan API (Kemenag RI method=20) when hybrid mode is active
   const { timeZone: locationTimeZone } = resolveLocationTimeZone(
     settings.location
@@ -251,6 +294,35 @@ function MainApp() {
     prayerOverrides?.dateKey === currentCivilDateKey
       ? 'aladhan-kemenag'
       : 'offline-kemenag';
+
+  // Keep native Rust background scheduler synchronized with current prayer windows, cooldown, and completed sessions
+  useEffect(() => {
+    const windows = collectUpcomingLockWindows(
+      now,
+      settings,
+      prayerOverrides
+    ).map(({ windowId, prayer }) => ({
+      windowId,
+      prayerKey: prayer.key,
+      prayerLabel: prayer.label,
+      lockTriggerMs: prayer.lockTriggerTime.getTime(),
+      lockEndMs: prayer.lockEndTime.getTime(),
+      enabled: prayer.enabled,
+    }));
+
+    void invokeSyncLockSchedule({
+      windows,
+      cooldownUntilMs,
+      completedWindowIds: Array.from(completedWindowsRef.current),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    settings,
+    prayerOverrides,
+    cooldownUntilMs,
+    currentCivilDateKey,
+    activeLock,
+  ]);
 
   // Recompute daily prayer schedule and next prayer
   const minuteBucket = Math.floor(now.getTime() / 60_000);

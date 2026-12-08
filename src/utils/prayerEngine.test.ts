@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildWindowId,
   calculateDailySchedule,
+  collectUpcomingLockWindows,
   createDefaultSettings,
   createKemenagParams,
   EMERGENCY_COOLDOWN_MS,
@@ -182,4 +183,19 @@ test('countdown formatters pad values cleanly', () => {
   assert.equal(formatCountdown(3_661_000), '01:01:01');
   assert.equal(formatMinutesSeconds(5 * 60_000), '05:00');
   assert.equal(formatMinutesSeconds(0), '00:00');
+});
+
+test('collectUpcomingLockWindows returns 15 ordered windows with unique IDs across yesterday, today, and tomorrow', () => {
+  const settings = createDefaultSettings();
+  const sampleDate = new Date('2026-12-08T12:00:00+07:00');
+  const windows = collectUpcomingLockWindows(sampleDate, settings);
+  assert.equal(windows.length, 15);
+  const uniqueIds = new Set(windows.map((w) => w.windowId));
+  assert.equal(uniqueIds.size, 15);
+  for (let i = 1; i < windows.length; i++) {
+    assert.ok(
+      windows[i].prayer.lockTriggerTime.getTime() >
+        windows[i - 1].prayer.lockTriggerTime.getTime()
+    );
+  }
 });

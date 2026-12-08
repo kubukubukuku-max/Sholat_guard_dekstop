@@ -20,6 +20,29 @@ export interface InAppUpdatePayload {
   checksumUrl: string | null;
 }
 
+export interface ScheduledLockWindowPayload {
+  windowId: string;
+  prayerKey: string;
+  prayerLabel: string;
+  lockTriggerMs: number;
+  lockEndMs: number;
+  enabled: boolean;
+}
+
+export interface LockScheduleSyncPayload {
+  windows: ScheduledLockWindowPayload[];
+  cooldownUntilMs: number | null;
+  completedWindowIds: string[];
+}
+
+export interface PrayerLockTriggerEvent {
+  windowId: string;
+  prayerKey: string;
+  prayerLabel: string;
+  startedAtMs: number;
+  endsAtMs: number;
+}
+
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: unknown;
@@ -77,6 +100,30 @@ export async function invokeDownloadAndInstallUpdate(
     throw new Error('Instalasi langsung hanya tersedia pada aplikasi desktop.');
   }
   await invoke('download_and_install_update', { request: payload });
+}
+
+export async function invokeSyncLockSchedule(
+  schedule: LockScheduleSyncPayload
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await invoke('sync_lock_schedule', { schedule });
+  } catch {
+    // Non-fatal fallback outside Tauri
+  }
+}
+
+export async function listenPrayerLockTriggered(
+  onTrigger: (payload: PrayerLockTriggerEvent) => void
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<PrayerLockTriggerEvent>('prayer-lock-triggered', (event) => {
+    if (event.payload) {
+      onTrigger(event.payload);
+    }
+  });
 }
 
 export async function openExternalUrl(

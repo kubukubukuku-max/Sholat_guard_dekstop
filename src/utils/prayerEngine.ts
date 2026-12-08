@@ -343,18 +343,11 @@ export interface ActiveLockMatch {
  * ([prayerTime - 1 min, prayerTime - 1 min + durationMinutes)).
  * Respects emergency 5-minute cooldown and already-completed windows.
  */
-export function findActiveLockWindow(
+export function collectUpcomingLockWindows(
   now: Date,
   settings: AppSettings,
-  cooldownUntilMs: number | null,
-  completedWindowIds: ReadonlySet<string>,
   apiOverrides?: DailyPrayerOverrides | null
-): ActiveLockMatch | null {
-  const nowMs = now.getTime();
-  if (cooldownUntilMs !== null && nowMs < cooldownUntilMs) {
-    return null;
-  }
-
+): ActiveLockMatch[] {
   const { timeZone } = resolveLocationTimeZone(settings.location);
   const todayParts = getCivilDateParts(now, timeZone);
   const prevParts = addDaysToCivilDate(
@@ -394,9 +387,30 @@ export function findActiveLockWindow(
     ),
   ];
 
-  for (const prayer of candidates) {
+  return candidates.map((prayer) => ({
+    prayer,
+    windowId: buildWindowId(prayer, timeZone),
+  }));
+}
+
+export function findActiveLockWindow(
+  now: Date,
+  settings: AppSettings,
+  cooldownUntilMs: number | null,
+  completedWindowIds: ReadonlySet<string>,
+  apiOverrides?: DailyPrayerOverrides | null
+): ActiveLockMatch | null {
+  const nowMs = now.getTime();
+  if (cooldownUntilMs !== null && nowMs < cooldownUntilMs) {
+    return null;
+  }
+
+  for (const { prayer, windowId } of collectUpcomingLockWindows(
+    now,
+    settings,
+    apiOverrides
+  )) {
     if (!prayer.enabled) continue;
-    const windowId = buildWindowId(prayer, timeZone);
     if (completedWindowIds.has(windowId)) continue;
 
     if (

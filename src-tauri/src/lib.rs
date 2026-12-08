@@ -1,4 +1,5 @@
 mod in_app_updater;
+mod scheduler;
 
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -7,14 +8,15 @@ use std::sync::{
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindowBuilder,
-    WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent,
 };
 
 struct LockState {
     is_locked: AtomicBool,
     is_updating: AtomicBool,
     overlay_labels: Mutex<Vec<String>>,
+    schedule: Mutex<scheduler::LockScheduleSync>,
 }
 
 fn destroy_overlays(app: &AppHandle, state: &LockState) {
@@ -27,18 +29,17 @@ fn destroy_overlays(app: &AppHandle, state: &LockState) {
     }
 }
 
-#[tauri::command]
-fn lock_screen(
-    window: tauri::WebviewWindow,
-    app: AppHandle,
-    state: State<'_, LockState>,
+fn apply_lock_screen(
+    window: &tauri::WebviewWindow,
+    app: &AppHandle,
+    state: &LockState,
     prayer_label: Option<String>,
-) -> Result<(), String> {
+) {
     state.is_locked.store(true, Ordering::SeqCst);
-    destroy_overlays(&app, &state);
+    destroy_overlays(app, state);
 
-    let _ = window.show();
     let _ = window.unminimize();
+    let _ = window.show();
     let _ = window.set_skip_taskbar(true);
     let _ = window.set_always_on_top(true);
     let _ = window.set_fullscreen(true);
@@ -83,7 +84,7 @@ fn lock_screen(
             }
 
             if let Ok(overlay) = WebviewWindowBuilder::new(
-                &app,
+                app,
                 &overlay_label,
                 WebviewUrl::App("index.html".into()),
             )
@@ -111,7 +112,47 @@ fn lock_screen(
     }
 
     let _ = window.set_focus();
+
+    let app_for_focus = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let app_inner = app_for_focus.clone();
+        let _ = app_for_focus.run_on_main_thread(move || {
+            let state = app_inner.state::<LockState>();
+            if state.is_locked.load(Ordering::SeqCst) {
+                if let Some(win) = app_inner.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.set_always_on_top(true);
+                    let _ = win.set_fullscreen(true);
+                    let _ = win.set_focus();
+                }
+            }
+        });
+    });
+}
+
+#[tauri::command]
+fn lock_screen(
+    window: tauri::WebviewWindow,
+    app: AppHandle,
+    state: State<'_, LockState>,
+    prayer_label: Option<String>,
+) -> Result<(), String> {
+    apply_lock_screen(&window, &app, &state, prayer_label);
     Ok(())
+}
+
+#[tauri::command]
+fn sync_lock_schedule(
+    state: State<'_, LockState>,
+    schedule: scheduler::LockScheduleSync,
+) -> Result<(), String> {
+    if let Ok(mut guard) = state.schedule.lock() {
+        *guard = schedule;
+        Ok(())
+    } else {
+        Err("Gagal memperbarui jadwal latar belakang.".to_string())
+    }
 }
 
 #[tauri::command]
@@ -173,6 +214,7 @@ pub fn run() {
             is_locked: AtomicBool::new(false),
             is_updating: AtomicBool::new(false),
             overlay_labels: Mutex::new(Vec::new()),
+            schedule: Mutex::new(scheduler::LockScheduleSync::default()),
         })
         .setup(|app| {
             let open_item =
@@ -225,6 +267,48 @@ pub fn run() {
             }
 
             tray_builder.build(app)?;
+
+            let bg_app = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                let state = bg_app.state::<LockState>();
+                if state.is_locked.load(Ordering::SeqCst) {
+                    continue;
+                }
+
+                let due = state.schedule.lock().ok().and_then(|sched| {
+                    scheduler::find_due_lock_window(scheduler::now_epoch_ms(), &sched)
+                });
+
+                if let Some(win_entry) = due {
+                    let app_main = bg_app.clone();
+                    let _ = bg_app.run_on_main_thread(move || {
+                        let state = app_main.state::<LockState>();
+                        if state.is_locked.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        if let Some(main_win) = app_main.get_webview_window("main") {
+                            apply_lock_screen(
+                                &main_win,
+                                &app_main,
+                                &state,
+                                Some(win_entry.prayer_label.clone()),
+                            );
+                            let _ = app_main.emit(
+                                scheduler::PRAYER_LOCK_TRIGGERED_EVENT,
+                                scheduler::PrayerLockTriggerEvent {
+                                    window_id: win_entry.window_id,
+                                    prayer_key: win_entry.prayer_key,
+                                    prayer_label: win_entry.prayer_label,
+                                    started_at_ms: win_entry.lock_trigger_ms,
+                                    ends_at_ms: win_entry.lock_end_ms,
+                                },
+                            );
+                        }
+                    });
+                }
+            });
+
             Ok(())
         })
         .on_window_event(|window, event| match event {
@@ -251,6 +335,7 @@ pub fn run() {
             lock_screen,
             unlock_screen,
             get_lock_state,
+            sync_lock_schedule,
             download_and_install_update
         ])
         .run(tauri::generate_context!())
