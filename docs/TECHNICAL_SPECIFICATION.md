@@ -1,6 +1,6 @@
-# Spesifikasi Teknis & Arsitektur: ShalatGuard Desktop (v1.4.0)
+# Spesifikasi Teknis & Arsitektur: ShalatGuard Desktop (v1.5.0)
 
-Dokumen ini menjelaskan arsitektur **ShalatGuard Desktop v1.4.0** — aplikasi desktop berbasis **Tauri v2 + Rust + React** yang menggunakan pendekatan **Zero-Touch Fullscreen Desktop Lock** serta **Native Rust In-App Auto-Updater**.
+Dokumen ini menjelaskan arsitektur **ShalatGuard Desktop v1.5.0** — aplikasi desktop berbasis **Tauri v2 + Rust + React** yang menggunakan pendekatan **Zero-Touch Fullscreen Desktop Lock**, **Native Rust 30-Day Background Scheduler**, **Windows Auto-Start (`--background`)**, serta **Native Rust In-App Auto-Updater**.
 
 ---
 
@@ -24,17 +24,17 @@ Dokumen ini menjelaskan arsitektur **ShalatGuard Desktop v1.4.0** — aplikasi d
 
 ```mermaid
 flowchart TD
-    A["Master Clock (Tick 1 detik + Wake-from-Sleep Resync)"] --> B["Hitung Jadwal Harian<br/>Hybrid: Aladhan API (method=20) ±30m Sanity Guard<br/>Fallback: Offline adhan (Fajar 20° / Isya 18°) + Ihtiyat"]
+    A["Native Rust Background Scheduler (Tick 1 detik + Cache Disk 30 Hari)"] --> B["Hitung Jadwal Harian 30 Hari ke Depan<br/>Hybrid: Aladhan API (method=20) ±30m Sanity Guard<br/>Fallback: Offline adhan (Fajar 20° / Isya 18°) + Ihtiyat"]
     B --> C{"Apakah now dalam jendela<br/>[WaktuShalat - 1 menit, lockEndTime)?"}
     C -- "Tidak / Sudah Selesai / Jeda Darurat 5 mnt" --> A
-    C -- "Ya (Aktif)" --> D["Panggil Tauri Command: lock_screen"]
-    D --> E["Jendela Utama: show, unminimize, skip_taskbar(true),<br/>always_on_top(true), fullscreen(true), set_focus()"]
+    C -- "Ya (Aktif)" --> D["Panggil apply_lock_screen di Main Thread + Emit prayer-lock-triggered"]
+    D --> E["Jendela Utama: unminimize, show, set_fullscreen(true), skip_taskbar(true),<br/>set_always_on_top(true), Win32 HWND_TOPMOST + AttachThreadInput"]
     E --> F["Monitor Sekunder: Buat Window lock-overlay-*<br/>Fullscreen & Always-on-Top di Setiap Monitor"]
     F --> G{"Pengguna Mencoba Pindah Fokus<br/>atau Tekan Alt+F4?"}
     G -- "CloseRequested saat terkunci" --> H["api.prevent_close()"]
-    G -- "Focused(false) saat terkunci" --> I["Re-assert always_on_top, fullscreen, set_focus()"]
+    G -- "Focused(false) / Tick 2 dtk saat terkunci" --> I["Re-assert fullscreen, HWND_TOPMOST, SetForegroundWindow"]
     G -- "Akses Darurat (≥40 char + 15 dtk)" --> J["unlock_screen + Jeda 5 Menit"]
-    G -- "Durasi Shalat Berakhir" --> K["unlock_screen + Tandai Window Selesai"]
+    G -- "Durasi Shalat Berakhir (React / Rust Guard)" --> K["unlock_screen + Tandai Window Selesai"]
 ```
 
 ---

@@ -8,6 +8,7 @@ interface SidebarProps {
   onSelectTab: (tab: MainTab) => void;
   location: LocationConfig;
   scheduleSource: PrayerScheduleSource;
+  autostartEnabled: boolean;
 }
 
 export function Sidebar({
@@ -15,6 +16,7 @@ export function Sidebar({
   onSelectTab,
   location,
   scheduleSource,
+  autostartEnabled,
 }: SidebarProps) {
   const navItems: { id: MainTab; label: string; icon: typeof Clock }[] = [
     { id: 'home', label: 'Beranda', icon: Clock },
@@ -87,6 +89,11 @@ export function Sidebar({
                   ? 'Aladhan API · Kemenag RI'
                   : 'Offline · Kemenag RI (20°/18°)'}
               </p>
+              {autostartEnabled && (
+                <p className="text-[11px] font-medium text-[#3A6B44] dark:text-[#7BBF88]">
+                  Auto-Start Aktif · Siaga di Tray
+                </p>
+              )}
             </div>
           </div>
         </div>

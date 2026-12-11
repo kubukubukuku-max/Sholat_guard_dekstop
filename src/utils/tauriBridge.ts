@@ -113,6 +113,22 @@ export async function invokeSyncLockSchedule(
   }
 }
 
+export async function invokeGetAutostartEnabled(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  try {
+    return await invoke<boolean>('get_autostart_enabled');
+  } catch {
+    return false;
+  }
+}
+
+export async function invokeSetAutostartEnabled(
+  enabled: boolean
+): Promise<boolean> {
+  if (!isTauriRuntime()) return enabled;
+  return invoke<boolean>('set_autostart_enabled', { enabled });
+}
+
 export async function listenPrayerLockTriggered(
   onTrigger: (payload: PrayerLockTriggerEvent) => void
 ): Promise<UnlistenFn> {

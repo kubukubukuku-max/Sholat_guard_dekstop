@@ -72,6 +72,8 @@ interface SettingsViewProps {
   ) => void;
   onChangeTheme: (theme: ThemeMode) => void;
   onChangePrayerSource: (source: PrayerSourceMode) => void;
+  autostartEnabled: boolean;
+  onToggleAutostart: (enabled: boolean) => void;
   onResetDefaults: () => void;
 }
 
@@ -91,6 +93,8 @@ export function SettingsView({
   onUpdatePrayer,
   onChangeTheme,
   onChangePrayerSource,
+  autostartEnabled,
+  onToggleAutostart,
   onResetDefaults,
 }: SettingsViewProps) {
   const isInstallingUpdate =
@@ -698,6 +702,24 @@ export function SettingsView({
                 );
               })}
             </div>
+          </div>
+
+          <hr className="border-[#ECE4D8] dark:border-[#2E2720]" />
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              <p className="text-sm font-medium text-[#241E18] dark:text-[#F2ECE2]">
+                Jalankan Otomatis saat Windows Menyala
+              </p>
+              <p className="text-xs text-[#6B5E50] dark:text-[#A89B8B]">
+                Memulai ShalatGuard di latar belakang (System Tray) saat login agar jadwal shalat langsung terpantau setelah laptop dinyalakan.
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={autostartEnabled}
+              onChange={onToggleAutostart}
+              ariaLabel="Jalankan Otomatis saat Windows Menyala"
+            />
           </div>
 
           <hr className="border-[#ECE4D8] dark:border-[#2E2720]" />

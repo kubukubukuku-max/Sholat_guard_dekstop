@@ -346,46 +346,31 @@ export interface ActiveLockMatch {
 export function collectUpcomingLockWindows(
   now: Date,
   settings: AppSettings,
-  apiOverrides?: DailyPrayerOverrides | null
+  apiOverrides?: DailyPrayerOverrides | null,
+  daysAhead = 30
 ): ActiveLockMatch[] {
   const { timeZone } = resolveLocationTimeZone(settings.location);
   const todayParts = getCivilDateParts(now, timeZone);
-  const prevParts = addDaysToCivilDate(
-    todayParts.year,
-    todayParts.month,
-    todayParts.day,
-    -1
-  );
-  const nextParts = addDaysToCivilDate(
-    todayParts.year,
-    todayParts.month,
-    todayParts.day,
-    1
-  );
+  const boundedDaysAhead = Math.max(1, Math.min(60, Math.floor(daysAhead)));
 
-  const candidates = [
-    ...calculateScheduleForCivilDate(
-      prevParts.year,
-      prevParts.month,
-      prevParts.day,
-      settings,
-      apiOverrides
-    ),
-    ...calculateScheduleForCivilDate(
+  const candidates: ScheduledPrayer[] = [];
+  for (let offset = -1; offset <= boundedDaysAhead; offset++) {
+    const parts = addDaysToCivilDate(
       todayParts.year,
       todayParts.month,
       todayParts.day,
-      settings,
-      apiOverrides
-    ),
-    ...calculateScheduleForCivilDate(
-      nextParts.year,
-      nextParts.month,
-      nextParts.day,
-      settings,
-      apiOverrides
-    ),
-  ];
+      offset
+    );
+    candidates.push(
+      ...calculateScheduleForCivilDate(
+        parts.year,
+        parts.month,
+        parts.day,
+        settings,
+        apiOverrides
+      )
+    );
+  }
 
   return candidates.map((prayer) => ({
     prayer,
@@ -408,7 +393,8 @@ export function findActiveLockWindow(
   for (const { prayer, windowId } of collectUpcomingLockWindows(
     now,
     settings,
-    apiOverrides
+    apiOverrides,
+    1
   )) {
     if (!prayer.enabled) continue;
     if (completedWindowIds.has(windowId)) continue;

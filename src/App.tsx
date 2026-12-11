@@ -36,7 +36,9 @@ import { Lock } from 'lucide-react';
 import {
   getOverlayContext,
   invokeDownloadAndInstallUpdate,
+  invokeGetAutostartEnabled,
   invokeLockScreen,
+  invokeSetAutostartEnabled,
   invokeSyncLockSchedule,
   invokeUnlockScreen,
   isTauriRuntime,
@@ -99,6 +101,7 @@ function MainApp() {
   const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
   const [updateInstallState, setUpdateInstallState] =
     useState<UpdateInstallState>({ status: 'idle' });
+  const [autostartEnabled, setAutostartEnabled] = useState<boolean>(false);
   const [prayerOverrides, setPrayerOverrides] =
     useState<DailyPrayerOverrides | null>(null);
 
@@ -147,14 +150,18 @@ function MainApp() {
     };
   }, []);
 
-  // Resolve installed app version and silently check GitHub Releases on launch
+  // Resolve installed app version, autostart status, and silently check GitHub Releases on launch
   useEffect(() => {
     let cancelled = false;
 
     async function runSilentUpdateCheck() {
-      const version = await resolveCurrentAppVersion();
+      const [version, autostart] = await Promise.all([
+        resolveCurrentAppVersion(),
+        invokeGetAutostartEnabled(),
+      ]);
       if (cancelled) return;
       setAppVersion(version);
+      setAutostartEnabled(autostart);
 
       const result = await fetchLatestReleaseUpdate(version);
       if (cancelled) return;
@@ -461,6 +468,14 @@ function MainApp() {
     []
   );
 
+  const handleToggleAutostart = useCallback((enabled: boolean) => {
+    void invokeSetAutostartEnabled(enabled)
+      .then((actual) => setAutostartEnabled(actual))
+      .catch(() => {
+        // Keep current state if OS registry update fails
+      });
+  }, []);
+
   const handleResetDefaults = useCallback(() => {
     setSettings(createDefaultSettings());
   }, []);
@@ -582,6 +597,7 @@ function MainApp() {
         onSelectTab={setActiveTab}
         location={settings.location}
         scheduleSource={scheduleSource}
+        autostartEnabled={autostartEnabled}
       />
 
       <main className="flex-1 overflow-y-auto px-5 py-7 sm:px-8 sm:py-9 lg:px-12">
@@ -620,6 +636,8 @@ function MainApp() {
             onUpdatePrayer={handleUpdatePrayer}
             onChangeTheme={handleChangeTheme}
             onChangePrayerSource={handleChangePrayerSource}
+            autostartEnabled={autostartEnabled}
+            onToggleAutostart={handleToggleAutostart}
             onResetDefaults={handleResetDefaults}
           />
         )}

@@ -185,10 +185,16 @@ test('countdown formatters pad values cleanly', () => {
   assert.equal(formatMinutesSeconds(0), '00:00');
 });
 
-test('collectUpcomingLockWindows returns 15 ordered windows with unique IDs across yesterday, today, and tomorrow', () => {
+test('collectUpcomingLockWindows defaults to 30 days ahead (160 windows) and supports daysAhead=1 (15 windows)', () => {
   const settings = createDefaultSettings();
   const sampleDate = new Date('2026-12-08T12:00:00+07:00');
-  const windows = collectUpcomingLockWindows(sampleDate, settings);
+
+  const thirtyDayWindows = collectUpcomingLockWindows(sampleDate, settings);
+  assert.equal(thirtyDayWindows.length, 160);
+  const uniqueThirtyIds = new Set(thirtyDayWindows.map((w) => w.windowId));
+  assert.equal(uniqueThirtyIds.size, 160);
+
+  const windows = collectUpcomingLockWindows(sampleDate, settings, null, 1);
   assert.equal(windows.length, 15);
   const uniqueIds = new Set(windows.map((w) => w.windowId));
   assert.equal(uniqueIds.size, 15);

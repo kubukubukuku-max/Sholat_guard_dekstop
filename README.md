@@ -4,7 +4,8 @@ Aplikasi desktop minimalis yang otomatis mengunci seluruh layar desktop (*always
 
 ## Fitur Utama
 
-* **Kunci Layar Total (Always-on-Top Fullscreen Multi-Monitor):** Mengunci layar secara penuh di seluruh monitor tepat 1 menit sebelum waktu shalat tiba, menyembunyikan tombol taskbar, menjaga fokus jendela utama, dan menahan tombol tutup (`Alt+F4`).
+* **Kunci Layar Total (Always-on-Top Fullscreen Multi-Monitor):** Mengunci layar secara penuh di seluruh monitor tepat 1 menit sebelum waktu shalat tiba menggunakan *background scheduler* native Rust 30-hari yang tersimpan di disk, Win32 `HWND_TOPMOST` + pengambilalihan fokus otomatis, menyembunyikan tombol taskbar, dan menahan tombol tutup (`Alt+F4`).
+* **Auto-Start Windows ke System Tray:** Otomatis aktif saat login Windows (`--background`) agar jadwal shalat selalu terpantau sejak laptop menyala (dapat diatur di Pengaturan).
 * **Zero-Touch terhadap Proses Latar Belakang:** Tidak memindai maupun menutup paksa aplikasi pihak ketiga apa pun — tidak memerlukan daftar Blacklist atau Whitelist, serta menjamin integritas sesi perbankan, VPN, dan sistem kritis tetap 100% utuh.
 * **Jadwal Shalat Hybrid (Aladhan API + Fallback Offline Kemenag RI):** Sinkronisasi harian dengan **Aladhan API (`method=20`, Kemenag RI)** berdasarkan koordinat lokasi dengan validasi *sanity drift* $\pm 30$ menit, serta *fallback* otomatis ke perhitungan offline `adhan` (Fajar 20°, Isya 18°).
 * **Kontrol per Waktu Shalat:** Sakelar ON/OFF, durasi blokir, dan koreksi *ihtiyat* terpisah untuk Subuh, Zuhur, Asar, Maghrib, dan Isya.
@@ -14,7 +15,7 @@ Aplikasi desktop minimalis yang otomatis mengunci seluruh layar desktop (*always
 
 ## Dokumentasi Arsitektur & Keamanan
 
-Lihat spesifikasi teknis arsitektur v1.3.0 pada:
+Lihat spesifikasi teknis arsitektur v1.5.0 pada:
 * [docs/TECHNICAL_SPECIFICATION.md](docs/TECHNICAL_SPECIFICATION.md)
 
 ## Cara Instalasi & Update (Windows)

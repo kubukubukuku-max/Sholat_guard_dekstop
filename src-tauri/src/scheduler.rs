@@ -1,9 +1,13 @@
 #![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const PRAYER_LOCK_TRIGGERED_EVENT: &str = "prayer-lock-triggered";
+const MAX_LOG_BYTES: u64 = 256 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,6 +74,37 @@ pub fn find_due_lock_window(
     None
 }
 
+pub fn save_schedule_cache(path: &Path, schedule: &LockScheduleSync) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Gagal membuat direktori cache jadwal: {e}"))?;
+    }
+    let json = serde_json::to_string(schedule)
+        .map_err(|e| format!("Gagal serialisasi cache jadwal: {e}"))?;
+    fs::write(path, json).map_err(|e| format!("Gagal menyimpan cache jadwal: {e}"))
+}
+
+pub fn load_schedule_cache(path: &Path) -> Option<LockScheduleSync> {
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str::<LockScheduleSync>(&raw).ok()
+}
+
+pub fn append_scheduler_log(path: &Path, message: &str) {
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+
+    if let Ok(meta) = fs::metadata(path) {
+        if meta.len() > MAX_LOG_BYTES {
+            let _ = fs::write(path, "");
+        }
+    }
+
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "[{}] {}", now_epoch_ms(), message);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,5 +156,37 @@ mod tests {
             .completed_window_ids
             .push("2026-12-08:isha".to_string());
         assert!(find_due_lock_window(3_000, &sched).is_none());
+    }
+
+    #[test]
+    fn schedule_cache_round_trip_and_30_day_window_lookup() {
+        let unique = format!("sg_sched_test_{}_{}", std::process::id(), now_epoch_ms());
+        let base_dir = std::env::temp_dir().join(unique);
+        let cache_path = base_dir.join("schedule_cache.json");
+
+        let windows: Vec<ScheduledLockWindow> = (0..160)
+            .map(|i| {
+                let start = 1_000_000 + (i as i64) * 100_000;
+                sample_window(&format!("day-{i}:dhuhr"), start, start + 50_000, true)
+            })
+            .collect();
+
+        let sched = LockScheduleSync {
+            windows,
+            cooldown_until_ms: None,
+            completed_window_ids: vec!["day-0:dhuhr".to_string()],
+        };
+
+        save_schedule_cache(&cache_path, &sched).expect("save cache");
+        let loaded = load_schedule_cache(&cache_path).expect("load cache");
+        assert_eq!(loaded.windows.len(), 160);
+
+        // Day 29 window (index 145) is found immediately from loaded cache
+        let target_start = 1_000_000 + 145 * 100_000;
+        let hit = find_due_lock_window(target_start + 5_000, &loaded)
+            .expect("should find 30-day cached window");
+        assert_eq!(hit.window_id, "day-145:dhuhr");
+
+        let _ = fs::remove_dir_all(&base_dir);
     }
 }
