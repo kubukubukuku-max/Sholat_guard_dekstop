@@ -466,7 +466,9 @@ pub fn run() {
                 if state.is_locked.load(Ordering::SeqCst) && window.label() == "main" {
                     let _ = window.set_fullscreen(true);
                     let _ = window.set_always_on_top(true);
-                    win_platform::force_window_topmost_and_foreground(window);
+                    if let Some(webview_win) = window.app_handle().get_webview_window("main") {
+                        win_platform::force_window_topmost_and_foreground(&webview_win);
+                    }
                     let _ = window.set_focus();
                 }
             }
